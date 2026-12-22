@@ -31,9 +31,9 @@
     r.selected=null;r.done=false;r.firstResult=null;r.result=null;r.tech='挡球';
     r.params={...presets[r.tech]};
     const pool=window.SpinReferences;
-    const ref=pool[Number(settings.reference)]||pool[Math.floor(Math.random()*pool.length)];
-    r.question=window.referenceQuestion(ref,mode==='return');
-    r.selectedLength=null;r.selectedIntensity=null;
+    const ref=pool[Number(mode==='challenge'?settings.spinReference:settings.reference)]||pool[Math.floor(Math.random()*pool.length)];
+    r.question=mode==='challenge'?SpinRecognition.question(ref):window.referenceQuestion(ref,true);
+
   }
   function explain(hit){
     const p=hit.parts,t=hit.tangent;
@@ -87,7 +87,7 @@
     return '弹跳与过网';
   }
   // Slow down the contact window equally for bat and ball. Timeline units are playback seconds.
-  const HIT=.72;
+  let HIT=.72;
   function draw(){
     const clock=progress*clip.duration;
     const pre=clip.shot.toss?.duration||.15;
@@ -130,6 +130,7 @@
   }
   function loadClip(source,kind,atContact=false,prepare=false){
     const {shot,path}=source;
+    HIT=shot.calibration?shot.toss.duration/.48:.72;
     clip={shot,path,kind,prepare,duration:HIT+path.duration/.48,
       servePath:kind==='receive'?round().question.path:null};
     seek(atContact?HIT/clip.duration:0);
@@ -138,6 +139,9 @@
   function stat(title,value){return '<div class="statline"><span>'+title+'</span><strong>'+value+'</strong></div>'}
   function trainingControls(){
     const option=(value,label,selected)=>'<option value="'+value+'" '+(selected?'selected':'')+'>'+label+'</option>';
+    if(mode==='challenge')return '<div class="training-controls"><label style="grid-column:1/-1;min-width:0">右手横板 · 旋转判断<select id="reference" '+(round().done?'disabled':'')+'>'+
+      option('any','随机练习 · 60 组发球',!window.SpinReferences[settings.spinReference])+
+      window.SpinReferences.map((ref,i)=>option(i,ref.at+' · 示范 '+(i<49?i+1:i-48),String(i)===settings.spinReference)).join('')+'</select></label></div>';
     return '<div class="training-controls"><label>难度<select id="difficulty">'+
       option('1','1 基础识别',settings.difficulty===1)+option('2','2 复合旋转',settings.difficulty===2)+option('3','3 实战判断',settings.difficulty===3)+option('4','4 发球欺骗',settings.difficulty===4)+option('5','5 比赛模拟',settings.difficulty===5)+
       '</select></label><label style="grid-column:1/-1;min-width:0">右手横板 · 视频示范<select id="reference">'+
@@ -146,14 +150,16 @@
   }
   function bindTrainingControls(){
     ['difficulty','reference'].forEach(id=>$('#'+id)?.addEventListener('change',()=>{
-      const value=$('#'+id).value;settings[id]=id==='difficulty'?+value:value;
+      const value=$('#'+id).value;const slot=mode==='challenge'&&id==='reference'?'spinReference':id;settings[slot]=id==='difficulty'?+value:value;
       try{localStorage.setItem('spinlab-settings',JSON.stringify(settings))}catch(_){ }
       if(mode!=='lab'){const r=round();newQuestion(r);r.observed=false;openMode(mode)}
     }));
   }
   function meta(r) {
     const ref=r.question.shot.reference;
-    const review=(r.done||r.firstResult)&&ref?'<p class="note">'+ref.at+' · '+ref.name+'<br>'+ref.note+'</p>':'';
+    const c=r.question.shot.calibration;
+    const stamp=c?((c.n<=49?'上集':'下集')+' '+Math.floor(c.frame/c.fps/60)+':'+(c.frame/c.fps%60).toFixed(2).padStart(5,'0')+' · 估计触球帧 '+(c.frame-1)+'–'+(c.frame+1)):ref.at;
+    const review=(r.done||r.firstResult)&&ref?'<p class="note">'+stamp+' · '+ref.name+'<br>'+ref.note+'</p>':'';
     return review+'<div class="question-meta"><span>第 '+r.number+' / 10 球</span><strong>'+
       (mode==='return'?'上台 ':'得分 ')+r.score+'</strong></div>';
   }
@@ -166,13 +172,12 @@
   }
   function challengePanel(){
     const r=round(),hit=r.question.shot.hit;
-    const lengths=['极短球','短球','半出台','长球','奔球'];
-    panel.innerHTML=meta(r)+trainingControls()+'<h3 class="panel-title">判断离拍时的旋转</h3><p class="panel-sub">以上下、左右两个方向的摩擦为线索。先看触球瞬间，再判断发球长度。</p>'+
+    // Only the spin label is scored.
+    panel.innerHTML=meta(r)+trainingControls()+'<h3 class="panel-title">判断离拍时的旋转</h3><p class="panel-sub">盯住触球前后几帧，区分摩擦方向与触球后的假动作。</p>'+
       '<div class="answer-grid">'+order.map(x=>'<button class="answer '+
         (r.done?(x===hit.spin?'correct':r.selected===x?'wrong':''):r.selected===x?'selected':'')+
         '" data-answer="'+x+'" aria-pressed="'+(r.selected===x)+'" '+(r.done?'disabled':'')+'>'+x+'</button>').join('')+'</div>'+
-      (settings.difficulty>=2&&!r.done?'<div class="length-choice"><span>发球长度</span>'+lengths.map(x=>'<button class="answer length-answer '+(r.selectedLength===x?'selected':'')+'" data-length="'+x+'">'+x+'</button>').join('')+'</div>':'')+
-      (r.done?'<div class="feedback"><strong id="verdict">'+(r.selected===hit.spin?'旋转正确 · ':'正确答案 · ')+hit.spin+' · '+(r.selectedLength===r.question.shot.serveLength?.label?'长度正确':'长度：'+(r.question.shot.serveLength?.label||'长球'))+
+      (r.done?'<div class="feedback"><strong id="verdict">'+(r.selected===hit.spin?'旋转正确 · ':'正确答案 · ')+hit.spin+
         '</strong><p>'+explain(hit)+'</p></div><div class="actions"><button class="secondary" id="review">慢放回看</button><button class="primary" id="nextQ">'+
         (r.number===10?'本轮成绩':'下一球')+' →</button></div>':
         '<button class="primary" id="submitAnswer">确认判断　→</button>'+
@@ -184,10 +189,6 @@
         a.classList.toggle('selected',a===b);a.setAttribute('aria-pressed',a===b);
       });
     });
-    all('[data-length]').forEach(b=>b.onclick=()=>{
-      if(r.done)return;r.selectedLength=b.dataset.length;
-      all('[data-length]').forEach(a=>a.classList.toggle('selected',a===b));
-    });
     if(r.done){
       $('#nextQ').onclick=next;
       $('#review').onclick=()=>{speed(true);play(true)};
@@ -195,12 +196,11 @@
       bindTrainingControls();
       $('#submitAnswer').onclick=()=>{
       if(!r.selected)return toast('请先选择一种旋转');
-      if(settings.difficulty>=2&&!r.selectedLength)return toast('请先选择发球长度');
       if(r.done)return;
       r.done=true;
-      const correctSpin=r.selected===hit.spin,correctLength=settings.difficulty<2||r.selectedLength===r.question.shot.serveLength?.label;
-      if(correctSpin&&correctLength)r.score++;
-      SpinTraining.record({mode:'challenge',correct:correctSpin&&correctLength,spin:hit.spin,length:r.question.shot.serveLength?.label,family:r.question.shot.serveFamily?.id,grip:r.question.shot.grip,handedness:r.question.shot.handedness,error:correctSpin&&correctLength?'':'旋转或长度判断'});
+      const correctSpin=r.selected===hit.spin;
+      if(correctSpin)r.score++;
+      SpinTraining.record({mode:'challenge',correct:correctSpin,spin:hit.spin,length:r.question.shot.serveLength?.label,family:r.question.shot.serveFamily?.id,grip:r.question.shot.grip,handedness:r.question.shot.handedness,error:correctSpin?'':'旋转判断'});
       seek(HIT/clip.duration);
       if(view===3)selectView(0);
       challengePanel();updateStudy();
@@ -355,8 +355,8 @@
   $('#slowBtn').onclick=()=>speed(!slow);
   $('#resetAnim').onclick=()=>play(true);
   $('#scrubber').oninput=e=>seek(+e.target.value/1000);
-  $('#prevFrame').onclick=()=>seek(progress-1/(60*clip.duration));
-  $('#nextFrame').onclick=()=>seek(progress+1/(60*clip.duration));
+  $('#prevFrame').onclick=()=>seek(progress-(clip.shot.calibration?1/(.48*clip.shot.calibration.fps):1/60)/clip.duration);
+  $('#nextFrame').onclick=()=>seek(progress+(clip.shot.calibration?1/(.48*clip.shot.calibration.fps):1/60)/clip.duration);
   $('#contactBtn').onclick=()=>seek(HIT/clip.duration);
   $('#helpBtn').onclick=()=>$('#help').showModal();
   const start=Date.now();
@@ -366,3 +366,4 @@
   },1000);
   openMode('challenge');
 })();
+

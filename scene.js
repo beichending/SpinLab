@@ -173,9 +173,10 @@
       const wide=view===3 ? 1 : ease*ease*(3-2*ease);
       const lead=!receive && view===0 && !orbit ? clamp((-time-.018)/.063,0,1):0;
       const medium=lead*lead*(3-2*lead);
-      const target=vec(shot.position).add(new T.Vector3(receive?.03:-.04,.012+.126*medium,0));
+      const rise=shot.calibration?Math.max(0,shot.toss.releaseVelocity.y**2/(2*D.g)-.49)*medium:0;
+      const target=vec(shot.position).add(new T.Vector3(receive?.03:-.04,.012+.126*medium+.46*rise,0));
       const dir=orbit || [receive?V(1,.5,-.6):V(.17,.18,1),V(1,.09,.025),V(0,1,.001),V(0,.3,1)][view];
-      const close=vec(dir).normalize().multiplyScalar((2.25+.45*medium)*Math.max(1,1.12/camera.aspect));
+      const close=vec(dir).normalize().multiplyScalar((2.25+.45*medium+1.7*rise)*Math.max(1,1.12/camera.aspect));
       const center=new T.Vector3(0,.85,view===1||view===2?-.32:0);
       const far=new T.Vector3(view===1?4.2:view===2?0:.77,view===2?6.85:2.28,view===1?.15:view===2?-.319:3.65);
       far.sub(center).multiplyScalar(Math.max(1,(view===1?1.58:1.06)/camera.aspect)).add(center);

@@ -164,6 +164,7 @@
     高砍:[-.12,.50,.08,48],倒拍:[-.16,.22,.04,140]
   };
   function pose(shot,time) {
+    if(shot.calibration)return root.SpinRecognition.pose(shot,time);
     // Limit backswing and follow-through, but preserve both velocity derivatives at t=0.
     const span=(time<0?.151:.106)/Math.max(len(shot.racketVelocity),1);
     const dt=span*Math.tanh(time/span);
@@ -190,7 +191,7 @@
     const axes=basis(shot.frame,roll);
     return {center,axes,mark:add(center,add(scale(axes.y,shot.offset),scale(axes.z,D.halfThickness)))};
   }
-  const tossDuration=style=>style==='high'?.77:style==='medium'?.46:.38;
+  const tossDuration=style=>typeof style==='number'?style:style==='high'?.77:style==='medium'?.46:.38;
   const falling=style=>V(0,-D.g*tossDuration(style)/2,0);
   const serveOrigin=(hand,back=false)=>V((hand==='left'?1:-1)*(back?-.24:.365),1.01,-1.50);
   function serve({pitch=0,yaw=0,up=0,side=0,drive=2.3,roll,turn,offset=0,contactSide=0,contactVertical=0,
@@ -239,7 +240,7 @@
     return {pitch,yaw,up:dot(delta,frame.up)/STICK,side:dot(delta,frame.right)/STICK,
       drive:dot(delta,n)/(1+RUBBER.restitution),roll:sign*(f.roll+(grip==='penhold'?29:0)+range(-4,4)),
       offset:0,turn:sign*f.turn*range(.87,1.1)*(grip==='penhold'?1.14:1),
-      contactSide,contactVertical:top*-.08,tossHeight:options.tossHeight??(toss==='high'?.35:toss==='medium'?.25:.18),
+      contactSide,contactVertical:top*-.08,tossHeight:typeof toss==='number'?null:options.tossHeight??(toss==='high'?.35:toss==='medium'?.25:.18),
       tossSide:options.tossSide??0,tossForward:options.tossForward??0,position,toss,family,handedness,grip};
   }
 
@@ -437,6 +438,8 @@
       vz+=clamp((depth-path.length.distance)*2.1,-.55,.55);
       if(key==='fastLong')vz=Math.max(6.7,vz);
     }
+    // Only an unconstrained spin-only draw can substitute a solvable lane and depth.
+    if(!receive&&!Object.keys(options).length)return question(target,()=>.5,false,{length:'long',placement:'middle'});
     throw new Error('未找到合适的训练球 '+[family.id,target,key,lane].join('/'));
   }
 
@@ -493,3 +496,4 @@
     ZERO_RPS,MAGNUS,AIR,PRESETS,LENGTHS,PLACEMENTS,familySpins,SERVE_FAMILIES,SERVE_ROUTES,GRIPS,HANDEDNESS,components,classifySpin,collide,contactSpin,returnCollision,face,basis,pose,serve,
     aerodynamicAcceleration,spinDecay,design,at,leg,bounce,trajectory,sampleLeg,stateAt,sample,serveBallAt,question,returnStroke,flightResult,receiveBall});
 })(globalThis);
+

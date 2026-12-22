@@ -61,9 +61,9 @@ globalThis.SpinReferences = [
 {"at":"下02:41","name":"钟摆拍击伪装逆旋","key":"假摆","note":"先横臂作钟摆拍击姿态，转腰后前臂反向打开，拍回身前","family":"reverse","spin":3,"length":null},
 {"at":"下02:53","name":"仿吉村逆旋","key":"上挥","note":"侧身抛球，抬臂屈肘蓄力，转体时向外反擦，随挥落在身体前侧","family":"reverse","spin":7,"length":null}
 ];
-globalThis.referenceQuestion = function(ref,receive=false,random=Math.random){
+globalThis.referenceQuestion = function(ref,receive=false,random=Math.random,toss){
   const P=globalThis.SpinPhysics;
-  const options={family:ref.family,handedness:'right',grip:'shakehand',length:ref.length};
+  const options={toss,family:ref.family,handedness:'right',grip:'shakehand',length:ref.length};
   for(let i=0;i<12;i++){
     try{
       const q=P.question(P.SPINS[ref.spin],random,receive,options);

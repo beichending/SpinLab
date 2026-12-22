@@ -18,6 +18,7 @@
   }
   const ready=new T.Quaternion().setFromEuler(new T.Euler(.15,-.18,-.95));
   function motion(shot,time){
+    if(shot.calibration)return root.SpinRecognition.motion(shot,time,bend);
     const receive=shot.frame.n.z<0;
     if(receive){
       const recover=1,swing=smooth((time+.09)/.174),center=v(-.012,1.136,-1.60);
