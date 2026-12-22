@@ -21,7 +21,10 @@ test('all 60 calibrated paths keep arms connected, meet the tossed ball and pres
       const m=SpinOpponent.motion(s,t);
       assert.ok(Math.abs(m.rs.distanceTo(m.re)-.322)<.001,ref.name);
       assert.ok(Math.abs(m.re.distanceTo(m.rw)-.298)<.001,ref.name);
-      assert.ok(m.rw.clone().addScaledVector(m.axes.y,.117).distanceTo(m.center)<1e-6);
+      assert.ok(m.grip.clone().addScaledVector(m.axes.y,.117).distanceTo(m.center)<1e-6);
+      const palm=m.grip.clone().sub(m.rw);
+      assert.ok(Math.abs(palm.length()-Math.hypot(.008,.054,.008))<1e-6,ref.name);
+      assert.ok(palm.angleTo(m.rw.clone().sub(m.re))<Math.PI/4,ref.name);
       assert.ok(m.center.z< -1.45||m.center.y>.84,ref.name);
     }
   }
@@ -43,8 +46,8 @@ test('rubber side, long axis and elbow flexion follow each recognition stroke',(
     const grip=new THREE.Vector3(0,-1,0).applyQuaternion(m.rotation);
     const side=ref.family==='backhand'?1:-1;
     assert.ok(side*red.dot(s.hit.normal)>.99999,ref.name);
-    assert.ok(grip.dot(m.rw.clone().sub(m.center).normalize())>.99999,ref.name);
-    angles.add(s.roll);
+    assert.ok(grip.dot(m.grip.clone().sub(m.center).normalize())>.99999,ref.name);
+    angles.add(Math.round(Math.atan2(-m.axes.y.x,m.axes.y.y)*180/Math.PI));
     let last,range=[];
     for(let i=-40;i<=40;i++){
       const p=SpinOpponent.motion(s,i/(4*s.calibration.fps));

@@ -227,6 +227,7 @@
       if(s.calibrated){
         limb([s.re,s.rw],.032,'#dba774');
         disk(c,project(s.re),px(s.re,.041),'#97613b');
+        limb([s.rw,s.grip],.027,'#dba774');
         disk(c,project(s.rw),px(s.rw,.031),'#9d6740');
       }
       if(s.calibrated||pose.axes.z.z>0)disk(c,project(s.grip),px(s.grip,.035),skin);

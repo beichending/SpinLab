@@ -196,6 +196,9 @@
     oval(free,skin,-.04,.052,.012,.014,.032,.013).rotation.z=.56;
     // The palm, wrapped fingers, thumb and extended index are in racket space.
     const hand=group(bat);
+    // Bridge the wrist pivot to the base of the fixed shakehand grip.
+    const heelLink=limb(woodLight,[[0,.026],[.55,.032],[1,.031]]);
+    heelLink.limb.visible=false;
     oval(hand,skin,0,-.125,-.026,.04,.051,.026);
     oval(hand,skin,-.015,-.155,-.038,.031,.033,.026);
     for(let i=0;i<3;i++){
@@ -260,6 +263,8 @@
     };
     return (s,ball)=>{
       bat.position.copy(s.center);bat.quaternion.copy(s.rotation);
+      heelLink.limb.visible=!!s.calibrated;
+      if(s.calibrated)heelLink.align(s.rw,s.grip);
       hand.rotation.y=s.calibrated?Math.PI:0;
       if(directRoot){
         directHolder.visible=directFingerDetails.visible=!s.calibrated;
@@ -278,4 +283,3 @@
   }
   root.SpinOpponent={build,motion};
 })(globalThis);
-
