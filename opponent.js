@@ -195,15 +195,16 @@
     for(let i=0;i<4;i++)oval(free,skin,(i-1.5)*.017,.098-i*.004,.006,.009,.041-i*.002,.011).rotation.x=.28;
     oval(free,skin,-.04,.052,.012,.014,.032,.013).rotation.z=.56;
     // The palm, wrapped fingers, thumb and extended index are in racket space.
-    oval(bat,skin,0,-.125,-.026,.04,.051,.026);
-    oval(bat,skin,-.015,-.155,-.038,.031,.033,.026);
+    const hand=group(bat);
+    oval(hand,skin,0,-.125,-.026,.04,.051,.026);
+    oval(hand,skin,-.015,-.155,-.038,.031,.033,.026);
     for(let i=0;i<3;i++){
-      oval(bat,skin,.015,-.098-i*.022,0,.017,.0115,.027);
-      oval(bat,skin,-.002,-.098-i*.022,.017,.023,.011,.011).rotation.z=.1;
+      oval(hand,skin,.015,-.098-i*.022,0,.017,.0115,.027);
+      oval(hand,skin,-.002,-.098-i*.022,.017,.023,.011,.011).rotation.z=.1;
     }
-    oval(bat,skin,-.024,-.092,.005,.017,.035,.016).rotation.z=-.28;
-    oval(bat,skin,-.018,-.075,.014,.013,.032,.011).rotation.z=-.56;
-    oval(bat,skin,.029,-.056,-.015,.012,.046,.012).rotation.z=-.48;
+    oval(hand,skin,-.024,-.092,.005,.017,.035,.016).rotation.z=-.28;
+    oval(hand,skin,-.018,-.075,.014,.013,.032,.011).rotation.z=-.56;
+    oval(hand,skin,.029,-.056,-.015,.012,.046,.012).rotation.z=-.48;
     const legs=[-1,1].map(s=>{
       const thigh=limb(skin,[[.28,.074],[.73,.065],[1,.053]]);
       band(thigh.limb,navy,.1,.098,.55,.24,0,.95);
@@ -259,8 +260,12 @@
     };
     return (s,ball)=>{
       bat.position.copy(s.center);bat.quaternion.copy(s.rotation);
-      updateDirect(s,ball);
-      if(directRoot)return;
+      hand.rotation.y=s.calibrated?Math.PI:0;
+      if(directRoot){
+        directHolder.visible=directFingerDetails.visible=!s.calibrated;
+        player.visible=!!s.calibrated;
+        if(!s.calibrated){updateDirect(s,ball);return}
+      }
       body.position.copy(s.pelvis);body.quaternion.copy(s.rot);hips.position.copy(s.pelvis);
       head.position.copy(s.head);
       const look=v().subVectors(ball,s.head);

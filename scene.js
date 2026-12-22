@@ -224,7 +224,12 @@
       fill(c,diskAt(front?.006:-.006),front?'#dc2538':'#232c32');
       fill(c,[local(-.012,-.066),local(.012,-.066),local(.016,-.176),local(-.016,-.176)],'#cd935a');
       line(c,[local(0,-.07),local(0,-.173)],'#162b3f',4);
-      if(pose.axes.z.z>0)disk(c,project(s.grip),px(s.grip,.035),skin);
+      if(s.calibrated){
+        limb([s.re,s.rw],.032,'#dba774');
+        disk(c,project(s.re),px(s.re,.041),'#97613b');
+        disk(c,project(s.rw),px(s.rw,.031),'#9d6740');
+      }
+      if(s.calibrated||pose.axes.z.z>0)disk(c,project(s.grip),px(s.grip,.035),skin);
       if(!behind) drawBall();
     }
     function draw() {

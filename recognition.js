@@ -66,6 +66,71 @@
     {"frame":4837,"flight":12,"swing":[18,11,-9,-3,55,-49],"bend":[5,0,1,6,13,18,22,16],"shift":[-4,3,1,-1,0,1,6,6]},
     {"frame":5236,"flight":14,"swing":[14,12,-12,-7,52,-69],"bend":[8,0,1,9,18,24,30,26],"shift":[10,13,11,4,0,-3,-2,-8]}
   ];
+  // In-plane blade directions at -3, 0 and +3 frames, then forearm
+  // pronation before and after contact (degrees). Positive 90 points left.
+  // Estimated from the visible handle and rim. Hidden poses are inferred.
+  const grips=[
+    [74,94,63,-16,32],
+    [56,96,119,-38,25],
+    [45,76,59,-58,33],
+    [28,78,133,15,64],
+    [23,48,52,21,-16],
+    [31,65,108,5,18],
+    [46,72,79,-18,12],
+    [38,87,104,12,38],
+    [61,82,121,8,47],
+    [83,52,95,28,59],
+    [245,184,157,139,5],
+    [224,169,103,145,-42],
+    [-68,-103,-163,-7,137],
+    [-75,-89,-129,-37,57],
+    [-74,-97,-130,-22,36],
+    [-62,-88,-127,-34,64],
+    [-80,-114,-166,-6,47],
+    [-47,-72,-37,-12,-34],
+    [-66,-121,-182,6,31],
+    [-59,-97,-138,-21,57],
+    [-65,-99,-138,-18,35],
+    [-66,-95,-132,-9,34],
+    [-53,-128,-176,3,39],
+    [-36,-146,-197,12,51],
+    [-73,-112,-163,-24,67],
+    [-242,-271,-323,134,-11],
+    [128,101,143,39,58],
+    [118,92,136,29,64],
+    [119,104,146,36,49],
+    [148,154,166,27,22],
+    [135,164,188,34,9],
+    [109,71,88,48,-24],
+    [122,63,86,32,-18],
+    [114,81,99,49,-21],
+    [117,98,143,28,128],
+    [226,235,269,-58,-26],
+    [215,213,241,-43,-38],
+    [217,228,267,-27,-126],
+    [223,241,265,-22,-81],
+    [126,110,140,41,49],
+    [86,101,91,-18,46],
+    [153,176,182,24,16],
+    [125,107,131,25,61],
+    [67,121,65,12,33],
+    [106,79,85,46,-29],
+    [109,166,231,34,-38],
+    [204,222,262,-36,-128],
+    [195,213,264,-19,-117],
+    [133,158,187,35,52],
+    [221,164,185,127,14],
+    [137,173,205,8,16],
+    [127,155,169,24,4],
+    [-117,-79,-36,-64,23],
+    [-128,-110,-69,7,-11],
+    [118,84,78,51,-23],
+    [190,210,250,-33,-65],
+    [-280,-255,-311,-23,21],
+    [151,118,131,63,37],
+    [203,236,277,-37,-121],
+    [217,254,271,-31,-110]
+  ];
   const P=root.SpinPhysics,T=root.THREE;
   const {V,add,scale,clamp}=P;
   const vec=(...a)=>new T.Vector3(...a);
@@ -81,7 +146,11 @@
   function question(ref,random=Math.random){
     const n=root.SpinReferences.indexOf(ref),row=rows[n],fps=n<49?30:30000/1001;
     const q=root.referenceQuestion(ref,false,random,2*row.flight/fps);
-    q.shot.calibration={...row,n:n+1,fps};
+    const grip=grips[n];
+    q.shot.calibration={...row,n:n+1,fps,grip};
+    // A centered impact has zero in-plane lever arm. Its roll can vary
+    // independently of the outward collision normal and ball trajectory.
+    q.shot.roll=q.params.roll=grip[1];
     return q;
   }
   function pose(shot,t){
@@ -90,7 +159,7 @@
   }
   function blade(shot,t){
     const {swing,fps,n}=shot.calibration, key=shot.reference.key;
-    const [x,y,u,v,a,b]=swing, f=t*fps, back=shot.family==='backhand';
+    const [x,y,u,v]=swing, f=t*fps, back=shot.family==='backhand';
     const pre=f<0, circle=['绕臂','绕勾'].includes(key);
     const phase=clamp(1+t/shot.toss.duration,0,1);
     const load=smooth((phase-.04)/.52),unwind=smooth((-f-3)/9);
@@ -103,7 +172,7 @@
     if(key==='假摆'||key==='内摆')px=-.24;
     if(key==='晃拍')px+=.09*Math.sin(phase*5*Math.PI);
     const prep=V(px*load-.20*wind,.09+(lift-.09)*load+.09*wind,-.19-.12*load);
-    const strike=pre?V(x/100,y/100,-.15):V(u/100,v/100,.075);
+    const strike=pre?V(x/100,y/100,-.15):V(u/100,v/100,.105);
     const target=pre?add(scale(strike,1-unwind),scale(prep,unwind)):
       add(scale(strike,1-recovery),scale(V(back?-.09:.08,.12,-.07),recovery));
     // Fade into the actual tangential and normal velocity on both sides of zero.
@@ -111,20 +180,27 @@
     const dt=span*Math.tanh(t/span),mix=smooth(Math.abs(f)/4);
     const offset=add(scale(shot.racketVelocity,dt*(1-mix)),scale(target,mix));
     const center=add(shot.center,offset);
-    const wrist=smooth(Math.abs(f)/3.4);
-    const extra=pre?a*(1-unwind)+unwind*(a*.62*load+wind*58):b*(1-recovery);
-    const roll=shot.roll+(1-wrist)*dt*shot.turn*180/Math.PI+extra*wrist;
-    const twist=pre?(back?-.7:.68)*unwind+(x-u)*.008*(1-unwind):(u-x)*.012*(1-recovery);
-    const frame=P.face(0,0);
-    const q=new T.Quaternion().setFromEuler(new T.Euler(wrist*(pre?-.48:.32),twist*wrist,0,'YXZ'));
-    for(const k of ['right','up','n'])frame[k]=vec().copy(shot.frame[k]).applyQuaternion(q);
-    const axes=P.basis(frame,roll);
+    const [start,impact,end,windup,finish]=shot.calibration.grip;
+    const wrist=smooth(Math.abs(f)/3);
+    const cue=pre?start:end;
+    const roll=impact+(1-wrist)*dt*shot.turn*180/Math.PI+
+      wrist*((cue-impact)*(1-recovery)+unwind*(wind*48-16*load));
+    const axes=P.basis(shot.frame,roll);
+    // Rotate about the blade's long axis. A disguised swing can show
+    // the other rubber during preparation without reversing the handle.
+    const pronation=wrist*(pre?windup*(1-.48*unwind):finish*(1-recovery));
+    const q=new T.Quaternion().setFromAxisAngle(vec().copy(axes.y),pronation*Math.PI/180);
+    axes.x=vec().copy(axes.x).applyQuaternion(q);
+    axes.z=vec().copy(axes.z).applyQuaternion(q);
     return {center,axes,mark:add(center,add(scale(axes.y,shot.offset),scale(axes.z,P.D.halfThickness)))};
   }
   function motion(shot,t,bend){
     const m=shot.calibration,f=t*m.fps,key=shot.reference.key;
     const {center,axes}=blade(shot,t);
+    // Local +Z is red, -Z black. Turn the physical bat, not its materials.
+    // The collision frame always points out of the rubber touching the ball.
     const rotation=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(axes.x,axes.y,axes.z));
+    if(shot.family!=='backhand')rotation.multiply(new T.Quaternion(0,1,0,0));
     // The low cut can finish behind the end line. Raise the blade only
     // as its swept disk or handle enters the table footprint.
     const edge=smooth((center.z+1.55)/.095);
@@ -139,31 +215,54 @@
     const slide=curve(m.shift,f)*.006;
     const yaw=(side?-.89:back?.18:-.48)*(1-shoulder)+.13*shoulder+
       (key==='换肩'?.27*Math.sin(phase*2*Math.PI):0);
-    const pelvis=vec((back?.03:-.13)+slide+.04*hip,.81-.48*drop+.014*recover,-2.05+.115*hip);
+    const setback=back?0:clamp(.026+m.bend[4]*.008,.04,.215);
+    const pelvis=vec((back?.03:-.13)+slide+.04*hip,.81-.48*drop+.014*recover,-2.05+.115*hip-setback);
     const rot=new T.Quaternion().setFromEuler(new T.Euler(.22+drop*1.44-.07*recover,yaw,.06+.34*drop,'YXZ'));
     const torso=(x,y,z)=>vec(x,y,z).applyQuaternion(rot).add(pelvis);
     const rs=torso(-.195,.505,0),ls=torso(.195,.505,0);
     const lw=vec().copy(shot.toss.releasePosition).lerp(torso(.18,.26,.22),smooth(phase*1.35));
     lw.y+=.26*Math.sin(Math.PI*Math.min(1,phase*1.25));
-    // Scapular reach plus a bounded arm chain keeps the grip fixed on the handle.
-    const reach=rw.distanceTo(rs);
-    if(reach>.616)rs.lerp(rw,Math.min(.08,reach-.616)/reach);
-    if(rs.distanceTo(rw)>.616){
-      rw.sub(rs).setLength(.616).add(rs);
-      Object.assign(center,rw.clone().addScaledVector(axes.y,.117));
+    // Drive the shoulder-wrist span using the elbow angle. The arm loads
+    // before the wrist turns, extends through the stroke, then folds back.
+    // Fade the radial constraint at impact with zero derivative.
+    const fast=shot.reference.length==='fastLong'||shot.reference.length==='long';
+    const coil=raised?69:back?76:side?79:86;
+    const extension=fast?149:raised?122:back?137:129;
+    const aim=curve([99,coil+9,coil,coil+6,108,extension,extension-8,95],f);
+    const span=Math.sqrt(.322**2+.298**2-2*.322*.298*Math.cos(aim*Math.PI/180));
+    const ray=rw.clone().sub(rs);
+    ray.z=Math.max(.08*smooth(Math.abs(f)/3),ray.z);
+    const weight=smooth(Math.abs(f)/4);
+    const distance=clamp(ray.length()*(1-weight)+span*weight,.08,.612);
+    rw.copy(rs).add(ray.setLength(distance));
+    // Keep the blade and wrist as one rigid assembly. A low follow-through
+    // may dip below the top of the table only behind the end line.
+    const handle=vec().copy(axes.y).multiplyScalar(.117);
+    const clearance=floor-handle.y;
+    if(rw.z+handle.z> -1.46 && rw.y<clearance){
+      const dy=clearance-rs.y;
+      const horizontal=rw.clone().sub(rs);horizontal.y=0;
+      rw.copy(rs).add(horizontal.setLength(Math.sqrt(Math.max(0,distance**2-dy**2))));
+      rw.y=clearance;
     }
+    Object.assign(center,rw.clone().add(handle));
     const d=ls.distanceTo(lw);
-    if(d>.60)ls.lerp(lw,(d-.60)/d);
-    const pole=vec(-1,raised?-.02-.5*release:-.64+.28*shoulder,-.36+.21*release);
+    if(d>.60){ls.lerp(lw,Math.min(.07+.20*(1-smooth(phase*3)),d-.60)/d);if(ls.distanceTo(lw)>.60)lw.sub(ls).setLength(.60).add(ls)}
+    // Transport the bend plane with the arm to avoid elbow flips during crossed-arm serves.
+    const pole=vec(-1,raised?.13-.59*release:-.76+.48*shoulder,
+      0).applyQuaternion(new T.Quaternion().setFromUnitVectors(vec(0,0,1),ray.clone().normalize()));
     const re=bend(rs,rw,pole,.322,.298),le=bend(ls,lw,vec(.93,-.8,-.13),.31,.295);
     const legs=[-1,1].map(s=>{
       const hipJoint=pelvis.clone().add(vec(.112*s,-.021,s*(side?.064:.025)*(1-hip)));
-      const ankle=vec((back?.03:-.11)+s*.292,.093,-2+s*(side?.19:.094));
+      const ankle=vec((back?.03:-.11)+s*.292,.093,-2-setback+s*(side?.19:.094));
       return {hip:hipJoint,ankle,knee:bend(hipJoint,ankle,vec(s*.32,0,1),.41,.418)};
     });
-    return {center,axes,rotation,pelvis,rot,rs,ls,re,le,rw,grip:rw,lw,legs,recover,
+    return {calibrated:true,center,axes,rotation,pelvis,rot,rs,ls,re,le,rw,grip:rw,lw,legs,recover,
       head:torso(0,.70,.082),neck:torso(0,.58,.005),
       servePhase:f<-4?'load':f<-1?'swing':f<1?'contact':'follow'};
   }
   root.SpinRecognition={question,pose,motion,rows};
 })(globalThis);
+
+
+

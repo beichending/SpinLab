@@ -34,3 +34,26 @@ test('return training retains the previous toss and animation',()=>{
     assert.equal(typeof shot.toss.style,'string');
   }
 });
+test('rubber side, long axis and elbow flexion follow each recognition stroke',()=>{
+  const angles=new Set();
+  for(const ref of SpinReferences){
+    const {shot:s}=SpinRecognition.question(ref,()=>.5);
+    const m=SpinOpponent.motion(s,0);
+    const red=new THREE.Vector3(0,0,1).applyQuaternion(m.rotation);
+    const grip=new THREE.Vector3(0,-1,0).applyQuaternion(m.rotation);
+    const side=ref.family==='backhand'?1:-1;
+    assert.ok(side*red.dot(s.hit.normal)>.99999,ref.name);
+    assert.ok(grip.dot(m.rw.clone().sub(m.center).normalize())>.99999,ref.name);
+    angles.add(s.roll);
+    let last,range=[];
+    for(let i=-40;i<=40;i++){
+      const p=SpinOpponent.motion(s,i/(4*s.calibration.fps));
+      const a=p.rs.clone().sub(p.re).angleTo(p.rw.clone().sub(p.re));
+      range.push(a*180/Math.PI);
+      if(last)assert.ok(last.distanceTo(p.re)<.09,ref.name);
+      last=p.re;
+    }
+    assert.ok(Math.max(...range)-Math.min(...range)>30,ref.name);
+  }
+  assert.ok(angles.size>=40);
+});
