@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#07111b"><title>SpinLab · 乒乓球旋转训练</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="app-shell">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">S</span><span>SPIN<span class="muted">LAB</span><small>TABLE TENNIS TRAINER</small></span></div>
+    <div class="top-meta"><span class="live-dot"></span>本次训练 <strong id="sessionTime">00:00</strong></div>
+  </header>
+  <section class="intro"><div><h1>读懂触球，<em>掌控旋转。</em></h1><p>看清球拍触球时的角度和摩擦方向，练习判断来球。</p></div>
+    <button id="helpBtn" class="icon-btn">ⓘ　怎么看旋转</button>
+  </section>
+  <nav class="mode-tabs" aria-label="训练模式">
+    <button class="mode-tab active" data-mode="challenge"><span>01</span>旋转判断</button>
+    <button class="mode-tab" data-mode="return"><span>02</span>接球挑战</button>
+    <button class="mode-tab" data-mode="lab"><span>03</span>击球实验室</button>
+  </nav>
+  <section class="workspace">
+    <div class="scene-panel">
+      <div class="scene-head">
+        <div><span class="scene-label" id="sceneMode">SPIN RECOGNITION</span><h2 id="sceneTitle">观察对手击球</h2></div>
+        <div class="scene-tools" aria-label="镜头">
+          <button data-view="0" id="viewBtn">接球</button><button data-view="1">侧视</button><button data-view="2">俯视</button><button data-view="3">全台</button>
+        </div>
+      </div>
+      <div class="viewport" id="viewport">
+        <div id="threeRoot" aria-label="三维击球场景"></div>
+        <div class="scene-hud"><span class="hud-pill"><i></i><span id="viewLabel">接球者视角</span></span><span class="hud-pill" id="hudHint"></span></div>
+        <div class="scene-caption" id="sceneCaption"></div>
+      </div>
+      <div class="timeline">
+        <button class="play-btn" id="playBtn" aria-label="播放">▶</button>
+        <div class="timeline-track"><div class="track-progress" id="progress"></div><i id="contactTick"></i><input id="scrubber" type="range" min="0" max="1000" value="0" aria-label="逐帧控制"></div>
+        <span class="timecode" id="timecode">0.00s</span>
+        <button class="icon-btn" id="slowBtn" aria-pressed="false">½ 慢放</button>
+        <button class="icon-btn" id="resetAnim" aria-label="从头重播" title="从头重播">↻</button>
+      </div>
+      <div class="stepbar"><span>拖动画面旋转视角</span>
+        <button id="prevFrame" aria-label="上一帧">‹</button><button id="contactBtn">定位触球</button><button id="nextFrame" aria-label="下一帧">›</button>
+      </div>
+      <section id="study" hidden>
+        <div class="diagram-wrap"><canvas id="contactDiagram" aria-label="放大的触球点与旋转方向"></canvas><small id="diagramView"></small></div>
+        <div class="explanation">
+          <div id="studyTitle"></div>
+          <p id="studyText"></p><p id="stats"></p>
+          <div id="mechanicsLegend"><span>● 触球点 / 挥拍</span><span>拍面法线</span><span>切向摩擦</span><span>转轴 / 转向</span></div>
+        </div>
+      </section>
+    </div>
+    <aside class="side-panel" id="sidePanel"></aside>
+  </section>
+  <footer><span>SPINLAB　/　接发球训练</span><span>简化物理模型 · 仅供训练</span></footer>
+</main>
+<dialog id="help">
+  <form method="dialog"><button class="icon-btn" aria-label="关闭">✕</button></form>
+  <h2>从接球者的位置看</h2>
+  <p>球正朝你飞来。观察球拍相对于球面的擦动，尤其留意触球前后的几帧。球本身也在下落。</p>
+  <p><b>上旋与下旋</b>　对手在球背面向上刷，球顶朝你转，形成上旋。向下刷时，球顶往对手方向转，形成下旋。</p>
+  <p><b>左右侧旋</b>　想象靠近你的球面正中有一个小点。只看自转带动它往哪边走，别把球整体往哪边飞、球拍碰到哪一侧当作旋向。</p>
+  <table class="spin-key">
+    <caption>从接球者看，对手在球的远面横向擦球</caption>
+    <thead><tr><th>远面擦动</th><th>近面转动</th><th>名称</th><th>俯视</th></tr></thead>
+    <tbody><tr><td>← 向左</td><td>向右 →</td><th>右侧旋</th><td>↺ 逆时针</td></tr>
+    <tr><td>向右 →</td><td>← 向左</td><th>左侧旋</th><td>↻ 顺时针</td></tr></tbody>
+  </table>
+  <p><b>复合旋转</b>　斜向摩擦可同时产生两种分量。正撞多、相对摩擦小，出球可能接近不转。</p>
+  <p>答题后，白点标出实际接触位置，青箭头表示切向摩擦，金色弧线表示转向。轴尖朝你用 ⊙ 表示，背向你用 ⊗ 表示。切换视角不会改变左右的定义。</p>
+  <p>判断题看离拍瞬间。球落台时，台面摩擦会改变球速和旋转。接球时请留意弹台后到拍的状态。</p>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+<script src="vendor/three.min.js"></script>
+<script src="mechanics.js"></script>
+<script src="opponent.js"></script>
+<script src="scene.js"></script>
+<script src="app.js"></script>
+</body></html>
