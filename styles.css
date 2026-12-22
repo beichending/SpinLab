@@ -132,3 +132,19 @@ footer{font-size:11px;padding:15px 0 22px}
  .scene-tools button{padding:6px 5px;font-size:11px}.scene-head h2{font-size:13px}.stepbar button{padding:6px 8px}
  .intro h1{font-size:18px}.stepbar span{font-size:10px}.top-meta{gap:5px}
 }
+
+.serve-review{border-left:3px solid var(--accent,#35f6cc);padding:0 0 0 12px;margin:0 0 16px;overflow-wrap:anywhere}
+.serve-review small{color:#99b6c7;font-variant-numeric:tabular-nums}
+.serve-review strong,.serve-review b{display:block;line-height:1.4;margin-top:4px}
+.serve-review strong{font-size:16px;color:#f3fbff}
+.serve-review b{font-size:14px;color:#69e3cc}
+.serve-review p{font-size:13px;line-height:1.65;margin:6px 0;color:#c3d5de}
+.training-controls #reference{width:100%;max-width:100%;text-overflow:ellipsis}
+
+#anglesPanel{padding:10px 14px;background:#102634;border-top:1px solid #254655;color:#d6ebf3;font:12px/1.8 system-ui;font-variant-numeric:tabular-nums}
+#anglesPanel b{color:#60eac8}
+#anglesPanel em{color:#ffbd53;font-style:normal}
+#jointDebug[aria-pressed=true]{color:#35f6cc;border-color:#35f6cc}
+.scene-tools{flex-wrap:wrap}
+.stepbar{flex-wrap:wrap;height:auto;min-height:44px;gap:5px}
+@media(max-width:520px){.scene-head{height:auto;flex-wrap:wrap;gap:6px}.stepbar>span{display:none}.scene-tools button{padding:5px 8px}}

@@ -143,7 +143,7 @@
     const p=a[Math.max(0,k-2)],q=a[k-1],r=a[k],s=a[Math.min(7,k+1)];
     return q+(r-q)*smooth(u)+.5*u*(1-u)*((r-p)*(1-u)-(s-q)*u);
   }
-  function question(ref,random=Math.random){
+  function question(ref,random=Math.random,{handedness='right'}={}){
     const n=root.SpinReferences.indexOf(ref),row=rows[n],fps=n<49?30:30000/1001;
     const q=root.referenceQuestion(ref,false,random,2*row.flight/fps);
     const grip=grips[n];
@@ -151,7 +151,26 @@
     // A centered impact has zero in-plane lever arm. Its roll can vary
     // independently of the outward collision normal and ball trajectory.
     q.shot.roll=q.params.roll=grip[1];
+    q.shot.grip=q.params.grip='shakehand';
+    if(handedness==='left'){
+      const p=q.params;
+      const params={...p,handedness,position:mirror(p.position),yaw:-p.yaw,side:-p.side,
+        contactSide:-p.contactSide,roll:-p.roll,turn:-p.turn};
+      const shot=P.serve(params),path=P.trajectory(shot);
+      Object.assign(shot,{calibration:q.shot.calibration,reference:ref,mirrorSource:q.shot,serveLength:path.length});
+      return {shot,path,params,attempts:q.attempts};
+    }
     return q;
+  }
+  function mirror(p){return vec(-p.x,p.y,p.z)}
+  function reflect(q){return new T.Quaternion(q.x,-q.y,-q.z,q.w)}
+  function leftPose(r){
+    const m={...r,left:true};
+    for(const k of ['center','pelvis','rs','ls','re','le','rw','lw','grip','head','neck'])m[k]=mirror(r[k]);
+    for(const k of ['rotation','rot','handQ','foreQ','upperQ'])m[k]=reflect(r[k]);
+    m.legs=r.legs.map(l=>({hip:mirror(l.hip),knee:mirror(l.knee),ankle:mirror(l.ankle)}));
+    m.axes={x:mirror(r.axes.x).negate(),y:mirror(r.axes.y),z:mirror(r.axes.z)};
+    return m;
   }
   function pose(shot,t){
     const {center,axes}=root.SpinOpponent.motion(shot,t);
@@ -183,19 +202,71 @@
     return {center,dt};
   }
   // The palm heel sits below the grip. Local +Z is the red rubber.
-  const heel=vec(-.008,-.171,.008), handle=vec(0,-.117,0);
-  const palm=handle.clone().sub(heel).normalize();
+  const X=vec(1,0,0),Y=vec(0,1,0),Z=vec(0,0,1),rad=Math.PI/180;
+  function gripPose(heel,handle){
+    const palm=handle.clone().sub(heel).normalize();
+    const local=new T.Quaternion().setFromUnitVectors(Y,palm);
+    return {heel,handle,palm,local,bind:local.clone().invert()};
+  }
+  const poses={
+    shakehand:gripPose(vec(-.008,-.205,.025),vec(0,-.117,0))
+  };
+  // Animation comfort bands followed by safety stops (degrees).
+  const limits={flex:[-45,45,-55,55],radial:[-35,20,-40,25],twist:[-80,80,-88,88],
+    elbow:[40,150,32,157],shoulder:[0,140,0,158]};
+  function limit(v,k){
+    const [lo,hi,min,max]=limits[k];
+    if(v>hi)return hi+(max-hi)*Math.tanh((v-hi)/(max-hi));
+    if(v<lo)return lo-(lo-min)*Math.tanh((lo-v)/(lo-min));
+    return v;
+  }
+  const axisQ=(axis,degrees)=>new T.Quaternion().setFromAxisAngle(axis,degrees*rad);
+  // Local Y runs along the radius/ulna. Extract Y-X-Z then allow
+  // only the last two axes at the wrist. Positive radial goes toward +X.
+  function solveHand(base,arm,target,pose){
+    const transport=quat().setFromUnitVectors(base.arm,arm).multiply(base.neutral);
+    const rel=transport.clone().invert().multiply(target).multiply(pose.local);
+    const e=new T.Matrix4().makeRotationFromQuaternion(rel).elements;
+    const raw={twist:Math.atan2(e[8],e[10])/rad,flex:Math.asin(clamp(-e[9],-1,1))/rad,
+      radial:-Math.atan2(e[1],e[5])/rad};
+    const twist=limit(raw.twist,'twist'),flex=limit(raw.flex,'flex'),radial=limit(raw.radial,'radial');
+    const foreQ=transport.multiply(axisQ(Y,twist));
+    const handQ=foreQ.clone().multiply(axisQ(X,flex)).multiply(axisQ(Z,-radial));
+    const rotation=handQ.clone().multiply(pose.bind);
+    return {rotation,foreQ,handQ,angles:{twist,flex,radial},raw};
+  }
   const anchors=new WeakMap();
   const quat=()=>new T.Quaternion();
   const along=dir=>quat().setFromUnitVectors(vec(0,0,1),dir);
+  // Build a fixed separating plane in shoulder space. A shared plane
+  // for elbow and wrist also protects the entire segment between them.
+  function barrier(rs,re,rw,inv,origin,radii){
+    const scale=vec(1/radii.x,1/radii.y,1/radii.z);
+    const a=re.clone().sub(rs).applyQuaternion(inv).sub(origin).multiply(scale);
+    const b=rw.clone().sub(rs).applyQuaternion(inv).sub(origin).multiply(scale);
+    const e=b.sub(a);
+    const closest=a.clone().addScaledVector(e,clamp(-a.dot(e)/e.lengthSq(),0,1));
+    if(closest.length()<1.025)return null;
+    const normal=closest.multiply(scale).normalize();
+    const offset=origin.dot(normal)+normal.clone().multiply(radii).length();
+    return {normal,offset};
+  }
   function anchor(shot,bend){
     if(anchors.has(shot))return anchors.get(shot);
-    const {rs:origin}=trunk(shot,0);
+    const {heel,palm,local}=poses[shot.grip];
+    const {rs:origin,rot:chest}=trunk(shot,0);
+    const localize=chest.clone().invert();
+    const inside=(p,rs)=>{
+      const a=p.clone().sub(rs).applyQuaternion(localize);
+      return Math.hypot((a.x-.195)/.241,(a.y+.141)/.24,a.z/.184)<1.03 ||
+        Math.hypot(a.x-.195,a.y-.195,a.z-.082)<.17;
+    };
     let best=Infinity,result;
     // Fit the stance and in-plane handle cue together, without changing
     // the collision normal. Prefer the annotated cue if the arm can reach.
     const initial=shot.roll;
-    for(const delta of [0,-12,12,-24,24,-36,36,-48,48,-60,60,-72,72,-84,84]){
+    for(const delta of [0,-12,12,-24,24,-36,36,-48,48,-60,60,-72,72,-84,84,-96,96,-108,108,-120,120,-132,132,-144,144,-156,156,-168,168,180]){
+    if(best<=.00032*delta**2)break;
     const roll=initial+delta;
     const axes=P.basis(shot.frame,roll);
     const rotation=quat().setFromRotationMatrix(new T.Matrix4().makeBasis(axes.x,axes.y,axes.z));
@@ -208,21 +279,36 @@
     const dir=wrist.clone().sub(rs).normalize();
     // Select an elbow on the two-link solution circle that points the forearm
     // toward the grip. Keep a small downward preference to resolve ambiguity.
+    for(const swivel of [0,22,-22,45,-45,68,-68]){
     const pole=palm.clone().applyQuaternion(rotation).negate();
     pole.addScaledVector(dir,-pole.dot(dir)).normalize();
     pole.y-=.26;pole.x-=.08;
+    pole.applyAxisAngle(dir,swivel*rad);
     const re=bend(rs,wrist,pole.clone(),.322,.298);
+    if(inside(re,rs)||inside(re.clone().lerp(wrist,.5),rs)||inside(wrist,rs))continue;
+    if(re.clone().sub(rs).angleTo(vec(0,-1,0).applyQuaternion(chest))>135*rad)continue;
     const arm=wrist.clone().sub(re).normalize();
     const deflection=arm.angleTo(palm.clone().applyQuaternion(rotation));
+    const neutral=quat().setFromUnitVectors(palm.clone().applyQuaternion(rotation),arm)
+      .multiply(rotation).multiply(local);
+    const rel=neutral.clone().invert().multiply(rotation).multiply(local);
+    const tangent=X.clone().applyQuaternion(rel);
+    const radial=-Math.atan2(tangent.y,Y.clone().applyQuaternion(rel).y)/rad;
+    if(radial>19||radial< -34||deflection>43*rad)continue;
     const cost=4*deflection**2+140*Math.max(0,deflection-.41)**2+
       dx**2+dz**2*6+.00032*delta**2+4*(reach-.416)**2+60*Math.max(0,re.y-rs.y-.055)**2+600*Math.max(0,re.y-rs.y-.16)**2;
     if(cost<best){
+      const barriers=[barrier(rs,re,wrist,localize,vec(.195,-.141,0),vec(.255,.244,.179)),
+        barrier(rs,re,wrist,localize,vec(.195,.195,.082),vec(.168,.19,.168))];
+      if(barriers.includes(null))continue;
       const localPole=pole.applyQuaternion(along(dir).invert());
       localPole.z=0;localPole.normalize();
       best=cost;
-      result={rotation,arm,localPole,dx,dz,roll};
+      result={barriers,rotation,arm,localPole,dx,dz,roll,neutral,
+        ray:dir.clone().applyQuaternion(localize),
+        plane:pole.clone().applyQuaternion(along(dir)).applyQuaternion(localize)};
     }
-    }}
+    }}}
 
     if(!result)throw new RangeError('No reachable grip for '+shot.reference.name);
     anchors.set(shot,result);
@@ -250,7 +336,25 @@
     const rs=torso(-.195,.505,0),ls=torso(.195,.505,0);
     return {m,f,key,back,side,raised,recover,phase,hip,shoulder,pelvis,rot,torso,rs,ls,setback,stance};
   }
+  function separate(rs,re,rw,rot,inv,base){
+    const a=re.clone().sub(rs).applyQuaternion(inv);
+    const b=rw.clone().sub(rs).applyQuaternion(inv);
+    for(let pass=0;pass<5;pass++){
+      let changed=false;
+      for(const {normal,offset} of base.barriers)for(const p of [a,b]){
+        if(p.dot(normal)>=offset-1e-7)continue;
+        const angle=p.angleTo(normal)-Math.acos(clamp(offset/p.length(),-1,1));
+        const q=quat().setFromAxisAngle(p.clone().cross(normal).normalize(),angle);
+        a.applyQuaternion(q);b.applyQuaternion(q);changed=true;
+      }
+      if(!changed)break;
+    }
+    re.copy(a).applyQuaternion(rot).add(rs);
+    rw.copy(b).applyQuaternion(rot).add(rs);
+  }
   function motion(shot,t,bend){
+    if(shot.mirrorSource)return leftPose(motion(shot.mirrorSource,t,bend));
+    const profile=poses[shot.grip],{heel,handle}=profile;
     const base=anchor(shot,bend);
     const {m,f,key,back,side,raised,recover,phase,hip,shoulder,pelvis,rot,torso,rs,ls,setback,stance}=trunk(shot,t,base);
     const {center,dt}=guide(shot,t);
@@ -270,16 +374,38 @@
     const span=Math.sqrt(.322**2+.298**2-2*.322*.298*Math.cos(aim*Math.PI/180));
     const ray=rw.clone().sub(rs);
     ray.z=Math.max(.15*smooth(Math.abs(f)/3),ray.z);
+    const inv=rot.clone().invert();
+    const heading=ray.clone().applyQuaternion(inv).normalize();
+    const arc=base.ray.angleTo(heading);
+    if(arc>.43){
+      const gain=.43+.31*Math.tanh((arc-.43)/.31);
+      const q=quat().slerp(quat().setFromUnitVectors(base.ray,heading),gain/arc);
+      ray.copy(base.ray).applyQuaternion(q).applyQuaternion(rot).multiplyScalar(rw.distanceTo(rs));
+    }
     const weight=smooth(Math.abs(f)/4);
-    const distance=clamp(ray.length()*(1-weight)+span*weight,.08,.612);
+    const proposed=clamp(ray.length()*(1-weight)+span*weight,.025,.619);
+    const requested=Math.acos(clamp((.322**2+.298**2-proposed**2)/(2*.322*.298),-1,1))/rad;
+    const distance=Math.sqrt(.322**2+.298**2-2*.322*.298*Math.cos(limit(requested,'elbow')*rad));
     rw.copy(rs).add(ray.setLength(distance));
     const d=ls.distanceTo(lw);
     if(d>.60){ls.lerp(lw,Math.min(.07,d-.60)/d);if(ls.distanceTo(lw)>.60)lw.sub(ls).setLength(.60).add(ls)}
     const le=bend(ls,lw,vec(.93,-.8,-.13),.31,.295);
-    let re,rotation;
+    let re,rotation,solved;
     for(let pass=0;pass<6;pass++){
-    const pole=base.localPole.clone().applyQuaternion(along(ray.clone().normalize()));
+    const localRay=ray.clone().normalize().applyQuaternion(inv);
+    const pole=base.plane.clone().applyQuaternion(quat().setFromUnitVectors(base.ray,localRay)).applyQuaternion(rot);
     re=bend(rs,rw,pole,.322,.298);
+    // Redirect the whole arm at the shoulder before solving distal joints.
+    const downAxis=vec(0,-1,0).applyQuaternion(rot);
+    const upperDir=re.clone().sub(rs).normalize();
+    const lift=upperDir.angleTo(downAxis)/rad;
+    if(lift>limits.shoulder[1]){
+      const correction=axisQ(upperDir.cross(downAxis).normalize(),lift-limit(lift,'shoulder'));
+      re.sub(rs).applyQuaternion(correction).add(rs);
+      rw.sub(rs).applyQuaternion(correction).add(rs);
+      ray.copy(rw).sub(rs);
+    }
+    separate(rs,re,rw,rot,inv,base);
     const arm=rw.clone().sub(re).normalize();
     const swing=quat().setFromUnitVectors(base.arm,arm);
     const [start,impact,end,windup,finish]=m.grip;
@@ -291,7 +417,9 @@
     const deviation=clamp(((pre?start:end)-impact)*.20,-10,10)*ease;
     const coupled=twist.multiply(swing).multiply(base.rotation)
       .multiply(quat().setFromAxisAngle(vec(0,0,1),deviation*Math.PI/180));
-    rotation=impactTurn.clone().multiply(base.rotation).slerp(coupled,smooth(Math.abs(f)/1.65));
+    const target=impactTurn.clone().multiply(base.rotation).slerp(coupled,smooth(Math.abs(f)/1.65));
+    solved=solveHand(base,arm,target,profile);
+    rotation=solved.rotation;
     Object.assign(center,rw.clone().sub(heel.clone().applyQuaternion(rotation)));
     const deficit=(.855-center.y)*smooth((center.z+1.57)/.115);
     if(deficit<=.0001||pass===5)break;
@@ -299,6 +427,15 @@
     ray.y=0;ray.setLength(Math.sqrt(distance**2-newY**2));ray.y=newY;
     rw.copy(rs).add(ray);
     }
+    const upper=re.clone().sub(rs).normalize(),upperQ=quat().setFromUnitVectors(Y,upper);
+    const down=vec(0,-1,0).applyQuaternion(rot);
+    const elbow=rs.clone().sub(re).angleTo(rw.clone().sub(re))/rad;
+    const shoulderAngle=upper.angleTo(down)/rad;
+    const angles={...solved.angles,elbow,shoulder:shoulderAngle};
+    const warnings=Object.keys(angles).filter(k=>{
+      const [lo,hi]=limits[k],v=solved.raw[k]??(k==='elbow'?requested:angles[k]);
+      return v<lo||v>hi;
+    });
     const grip=handle.clone().applyQuaternion(rotation).add(center);
     const sign=back?1:-1;
     const axes={x:vec(sign,0,0).applyQuaternion(rotation),y:vec(0,1,0).applyQuaternion(rotation),z:vec(0,0,sign).applyQuaternion(rotation)};
@@ -307,10 +444,11 @@
       const ankle=vec((back?.03:-.11)+stance+s*.292,.093,-2-setback+s*(side?.19:.094));
       return {hip:hipJoint,ankle,knee:bend(hipJoint,ankle,vec(s*.32,0,1),.41,.418)};
     });
-    return {calibrated:true,center,axes,rotation,pelvis,rot,rs,ls,re,le,rw,grip,lw,legs,recover,
+    return {calibrated:true,style:shot.grip,angles,warnings,foreQ:solved.foreQ,handQ:solved.handQ,upperQ,center,axes,rotation,pelvis,rot,rs,ls,re,le,rw,grip,lw,legs,recover,
       head:torso(0,.70,.082),neck:torso(0,.58,.005),
-      servePhase:f<-4?'load':f<-1?'swing':f<1?'contact':'follow'};
+      servePhase:f<-5?'引拍':f<-.5?'加速':f<.5?'触球':'随挥'};
   }
-  root.SpinRecognition={question,pose,motion,rows};
+  root.SpinRecognition={question,pose,motion,rows,limits,poses};
 })(globalThis);
+
 

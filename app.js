@@ -9,7 +9,7 @@
   const scene=SpinView.create(field);
   const S=P.SPINS;
   const order=[S[5],S[0],S[7],S[2],S[4],S[3],S[6],S[1],S[8]];
-  const captions=['接球者视角','右侧视角','俯视 · 上方为对手','全台视角'];
+  const captions=['接球者视角','右侧视角','俯视 · 上方为对手','全台视角','正面视角'];
   const titles={challenge:['SPIN RECOGNITION','观察对手击球'],lab:['CONTACT LAB','观察摩擦与转轴'],return:['RETURN CHALLENGE','调整你的接球']};
   const presets=P.PRESETS;
   const makeRound=()=>({number:1,score:0,first:0,quality:0,question:null,selected:null,done:false,summary:false});
@@ -32,7 +32,7 @@
     r.params={...presets[r.tech]};
     const pool=window.SpinReferences;
     const ref=pool[Number(mode==='challenge'?settings.spinReference:settings.reference)]||pool[Math.floor(Math.random()*pool.length)];
-    r.question=mode==='challenge'?SpinRecognition.question(ref):window.referenceQuestion(ref,true);
+    r.question=mode==='challenge'?SpinRecognition.question(ref,Math.random,{handedness:settings.spinHand==='left'?'left':'right'}):window.referenceQuestion(ref,true);
 
   }
   function explain(hit){
@@ -62,7 +62,7 @@
     const second=clip.path.bounces?.[1];
     setText('#stats','分量（转/秒）　'+component(p.top,'上','下')+'　'+component(p.side,'右','左')+
       (clip.path.valid&&second?'　·　二跳距网 '+format(second.position.z*100,0)+' cm　·　落台前 '+format(P.len(second.velocity),2)+' m/s':'　·　'+(clip.shot.serveLength?.label||'长球')));
-    setText('#diagramView',['正视','侧视','俯视','斜视'][view]+' · 球面放大');
+    setText('#diagramView',['正视','侧视','俯视','斜视','正面'][view]+' · 球面放大');
     SpinView.diagram($('#contactDiagram'),hit,view);
   }
   new ResizeObserver(()=>{ if(clip)updateStudy() }).observe($('#contactDiagram'));
@@ -88,12 +88,21 @@
   }
   // Slow down the contact window equally for bat and ball. Timeline units are playback seconds.
   let HIT=.72;
+  let debug=false;
+  $('#jointDebug').onclick=()=>{
+    debug=!debug;
+    $('#jointDebug').setAttribute('aria-pressed',String(debug));
+    draw();
+  };
   function draw(){
     const clock=progress*clip.duration;
     const pre=clip.shot.toss?.duration||.15;
     const t=clock<HIT?(clock-HIT)*pre/HIT:Math.min(clip.path.duration,(clock-HIT)*.48);
     const guides=mode==='lab'?lab.guides:mode==='challenge'&&round().done;
-    scene.draw({...clip,time:t,view,guides});
+    const active=mode==='challenge';
+    $('#jointDebug').hidden=$('#frontView').hidden=!active;
+    $('#anglesPanel').hidden=!(active&&debug);
+    scene.draw({...clip,time:t,view,guides,debug:active&&debug});
     $('#progress').style.width=(100*progress)+'%';
     $('#scrubber').value=Math.round(progress*1000);
     $('#contactTick').style.left=(100*HIT/clip.duration)+'%';
@@ -137,19 +146,20 @@
     selectView(view);
   }
   function stat(title,value){return '<div class="statline"><span>'+title+'</span><strong>'+value+'</strong></div>'}
+  const titleOf=ref=>ref.english.replaceAll('&','&amp;')+' · '+ref.name;
   function trainingControls(){
     const option=(value,label,selected)=>'<option value="'+value+'" '+(selected?'selected':'')+'>'+label+'</option>';
-    if(mode==='challenge')return '<div class="training-controls"><label style="grid-column:1/-1;min-width:0">右手横板 · 旋转判断<select id="reference" '+(round().done?'disabled':'')+'>'+
+    if(mode==='challenge')return '<div class="training-controls"><label style="grid-column:1/-1;min-width:0">横板 · 持拍手<select id="spinHand" '+(round().done?'disabled':'')+'>'+option('right','右手',settings.spinHand!=='left')+option('left','左手（镜像）',settings.spinHand==='left')+'</select></label><label style="grid-column:1/-1;min-width:0">发球示范<select id="reference" '+(round().done?'disabled':'')+'>'+
       option('any','随机练习 · 60 组发球',!window.SpinReferences[settings.spinReference])+
-      window.SpinReferences.map((ref,i)=>option(i,ref.at+' · 示范 '+(i<49?i+1:i-48),String(i)===settings.spinReference)).join('')+'</select></label></div>';
+      window.SpinReferences.map((ref,i)=>option(i,ref.at+' · '+titleOf(ref),String(i)===settings.spinReference)).join('')+'</select></label></div>';
     return '<div class="training-controls"><label>难度<select id="difficulty">'+
       option('1','1 基础识别',settings.difficulty===1)+option('2','2 复合旋转',settings.difficulty===2)+option('3','3 实战判断',settings.difficulty===3)+option('4','4 发球欺骗',settings.difficulty===4)+option('5','5 比赛模拟',settings.difficulty===5)+
       '</select></label><label style="grid-column:1/-1;min-width:0">右手横板 · 视频示范<select id="reference">'+
       option('any','随机练习 · 全部 60 组',!window.SpinReferences[settings.reference])+
-      window.SpinReferences.map((ref,i)=>option(i,ref.at+'  '+ref.name,String(i)===settings.reference)).join('')+'</select></label></div>';
+      window.SpinReferences.map((ref,i)=>option(i,ref.at+' · '+titleOf(ref),String(i)===settings.reference)).join('')+'</select></label></div>';
   }
   function bindTrainingControls(){
-    ['difficulty','reference'].forEach(id=>$('#'+id)?.addEventListener('change',()=>{
+    ['difficulty','reference','spinHand'].forEach(id=>$('#'+id)?.addEventListener('change',()=>{
       const value=$('#'+id).value;const slot=mode==='challenge'&&id==='reference'?'spinReference':id;settings[slot]=id==='difficulty'?+value:value;
       try{localStorage.setItem('spinlab-settings',JSON.stringify(settings))}catch(_){ }
       if(mode!=='lab'){const r=round();newQuestion(r);r.observed=false;openMode(mode)}
@@ -159,7 +169,8 @@
     const ref=r.question.shot.reference;
     const c=r.question.shot.calibration;
     const stamp=c?((c.n<=49?'上集':'下集')+' '+Math.floor(c.frame/c.fps/60)+':'+(c.frame/c.fps%60).toFixed(2).padStart(5,'0')+' · 估计触球帧 '+(c.frame-1)+'–'+(c.frame+1)):ref.at;
-    const review=(r.done||r.firstResult)&&ref?'<p class="note">'+stamp+' · '+ref.name+'<br>'+ref.note+'</p>':'';
+    const note=r.question.shot.handedness==='left'?'左手镜像，原视频中的左右线路相反。'+ref.note:ref.note;
+    const review=(r.done||r.firstResult)&&ref?'<div class="serve-review"><small>'+stamp+'</small><strong lang="en">'+ref.english.replaceAll('&','&amp;')+'</strong><b>'+ref.name+'</b><p>'+note+'</p></div>':'';
     return review+'<div class="question-meta"><span>第 '+r.number+' / 10 球</span><strong>'+
       (mode==='return'?'上台 ':'得分 ')+r.score+'</strong></div>';
   }
@@ -366,4 +377,3 @@
   },1000);
   openMode('challenge');
 })();
-

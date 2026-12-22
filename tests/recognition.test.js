@@ -23,7 +23,7 @@ test('all 60 calibrated paths keep arms connected, meet the tossed ball and pres
       assert.ok(Math.abs(m.re.distanceTo(m.rw)-.298)<.001,ref.name);
       assert.ok(m.grip.clone().addScaledVector(m.axes.y,.117).distanceTo(m.center)<1e-6);
       const palm=m.grip.clone().sub(m.rw);
-      assert.ok(Math.abs(palm.length()-Math.hypot(.008,.054,.008))<1e-6,ref.name);
+      assert.ok(Math.abs(palm.length()-Math.hypot(.008,.088,.025))<1e-6,ref.name);
       assert.ok(palm.angleTo(m.rw.clone().sub(m.re))<Math.PI/4,ref.name);
       assert.ok(m.center.z< -1.45||m.center.y>.84,ref.name);
     }
@@ -60,3 +60,4 @@ test('rubber side, long axis and elbow flexion follow each recognition stroke',(
   }
   assert.ok(angles.size>=40);
 });
+

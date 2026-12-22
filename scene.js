@@ -47,7 +47,7 @@
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if(!w||!h) return;
     const c=size(canvas,w,h),R=Math.min(w,h)*.29;
-    const toward=norm([V(0,0,1),V(1,.14,.05),V(0,1,.001),V(.68,.45,1)][view]);
+    const toward=norm([V(0,0,1),V(1,.14,.05),V(0,1,.001),V(.68,.45,1),V(0,0,1)][view]);
     const right=norm(cross(V(0,1,0),toward)),up=cross(toward,right);
     const proj=v=>({x:w/2+R*dot(v,right),y:h/2-R*dot(v,up)});
     const center=proj(V());
@@ -175,7 +175,7 @@
       const medium=lead*lead*(3-2*lead);
       const rise=shot.calibration?Math.max(0,shot.toss.releaseVelocity.y**2/(2*D.g)-.49)*medium:0;
       const target=vec(shot.position).add(new T.Vector3(receive?.03:-.04,.012+.126*medium+.46*rise,0));
-      const dir=orbit || [receive?V(1,.5,-.6):V(.17,.18,1),V(1,.09,.025),V(0,1,.001),V(0,.3,1)][view];
+      const dir=orbit || [receive?V(1,.5,-.6):V(.17,.18,1),V(1,.09,.025),V(0,1,.001),V(0,.3,1),V(0,0,1)][view];
       const close=vec(dir).normalize().multiplyScalar((2.25+.45*medium+1.7*rise)*Math.max(1,1.12/camera.aspect));
       const center=new T.Vector3(0,.85,view===1||view===2?-.32:0);
       const far=new T.Vector3(view===1?4.2:view===2?0:.77,view===2?6.85:2.28,view===1?.15:view===2?-.319:3.65);
@@ -190,17 +190,22 @@
         const coords=map(points);
         if(coords.every(p=>p.z<1))line(c,coords,color,px(points[0],2*r));
       };
-      const skin='#d59571',jersey='#218987';
-      for(const {hip,knee,ankle} of s.legs)limb([hip,knee,ankle],.064,'#243b51');
+      const skin='#deb17e',jersey=s.calibrated?'#e5bd87':'#218987';
+      for(const {hip,knee,ankle} of s.legs)limb([hip,knee,ankle],.064,s.calibrated?'#bb8557':'#243b51');
       limb([s.pelvis,s.neck],.145,jersey);
       limb([s.rs,s.ls],.079,jersey);
       limb([s.head,s.neck],.06,skin);
       if(project(s.head).z<1){
         disk(c,project(s.head),px(s.head,.11),skin);
-        disk(c,project(add(s.head,V(0,.073,-.02))),px(s.head,.081),'#192331');
+        if(!s.calibrated)disk(c,project(add(s.head,V(0,.073,-.02))),px(s.head,.081),'#192331');
       }
       limb([s.ls,s.le],.054,jersey);limb([s.le,s.lw],.04,skin);
       limb([s.rs,s.re],.054,jersey);limb([s.re,s.rw,s.grip],.038,skin);
+      if(s.calibrated){
+        for(const j of [s.rs,s.ls,s.re,s.le,s.lw]){
+          disk(c,project(j),px(j,.044),'#71432a');disk(c,project(j),px(j,.015),'#f1cd99');
+        }
+      }
       const {width:W,length:L,surface:Y,net:N}=D;
       const table=map([V(-W/2,Y,-L/2),V(W/2,Y,-L/2),V(W/2,Y,L/2),V(-W/2,Y,L/2)]);
       if(table.every(p=>p.z<1)) {
@@ -235,7 +240,7 @@
     }
     function draw() {
       if(!frame) return;
-      const {shot,path,time,view,guides,prepare,servePath}=frame;
+      const {shot,path,time,view,guides,prepare,servePath,debug}=frame;
       if(w!==container.clientWidth||h!==container.clientHeight){
         w=container.clientWidth;h=container.clientHeight;
         if(!w||!h)return;
@@ -263,6 +268,20 @@
         shadow.material.opacity=clamp(1.1-(ball.y-D.surface)*2.6,.2,1);
         gl.render(scene,camera);
       } else fallback(c,bat,ball,server);
+      if(debug&&server.calibrated){
+        const triad=(p,q,r)=>{
+          for(const [dir,color] of [[V(1),'#fa7070'],[V(0,1),'#67efb0'],[V(0,0,1),'#69aafa']]){
+            arrow(c,project(p),project(add(p,vec(dir).applyQuaternion(q).multiplyScalar(r))),color,1.6,5);
+          }
+        };
+        triad(server.rs,server.upperQ,.11);triad(server.re,server.foreQ,.11);triad(server.rw,server.handQ,.09);
+        arrow(c,project(server.center),project(add(server.center,scale(server.axes.z,.18))),gold,2.5,8);
+        const names={shoulder:'肩抬举',elbow:'肘夹角',twist:'前臂旋转',flex:'腕屈伸',radial:'桡偏＋ / 尺偏−'};
+        const values=Object.keys(names).map(k=>names[k]+' '+server.angles[k].toFixed(1)+'°').join('　');
+        const hard=Object.keys(names).filter(k=>{const range=root.SpinRecognition.limits[k];return server.angles[k]<range[2]-.001||server.angles[k]>range[3]+.001});
+        const warning=hard.length?'超限 · '+hard.map(k=>names[k]).join('、'):server.warnings.length?'软限位 · '+server.warnings.map(k=>names[k]).join('、'):'范围内';
+        document.querySelector('#anglesPanel').innerHTML='<b>'+server.servePhase+'</b>　'+values+'<br>局部轴 X 红 / Y 绿 / Z 蓝　金色为击球面法线　<em>'+warning+'</em>';
+      }
       if(time>.002) {
         let elapsed=0;
         for(const seg of path.legs){

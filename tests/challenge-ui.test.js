@@ -12,6 +12,15 @@ for(let tab of tabs){tab.onclick();select('#contactBtn').onclick();assert.ok(sel
 
 
 globalThis.innerWidth=900;
+tabs[0].onclick();
+select('#spinHand').value='left';
+select('#spinHand').onchange();
+select('#jointDebug').onclick();
+select('#contactBtn').onclick();
+assert.match(select('#anglesPanel').innerHTML,/触球.*前臂旋转.*桡偏/);
+select('#jointDebug').onclick();
+select('#spinHand').value='right';
+select('#spinHand').onchange();
 const answers=SpinPhysics.SPINS.map(answer=>({...node(),dataset:{answer}}));
 document.querySelectorAll=k=>k==='[data-answer]'?answers:k==='.mode-tab'?tabs:[];
 for(let i=0;i<60;i++){
@@ -24,9 +33,9 @@ for(let i=0;i<60;i++){
  answers[SpinReferences[i].spin].onclick();
  select('#submitAnswer').onclick();
  assert.ok(select('#sidePanel').innerHTML.includes('旋转正确'));
+ assert.ok(select('#sidePanel').innerHTML.includes('<b>'+SpinReferences[i].name+'</b>'));
+ assert.ok(select('#sidePanel').innerHTML.includes('<strong lang="en">'+SpinReferences[i].english.replaceAll('&','&amp;')+'</strong>'));
  select('#nextQ').onclick();
  if(i%10===9){assert.ok(select('#sidePanel').innerHTML.includes('10 / 10'));select('#again').onclick()}
 }
 });
-
-

@@ -28,7 +28,7 @@
       <div class="scene-head">
         <div><span class="scene-label" id="sceneMode">SPIN RECOGNITION</span><h2 id="sceneTitle">观察对手击球</h2></div>
         <div class="scene-tools" aria-label="镜头">
-          <button data-view="0" id="viewBtn">接球</button><button data-view="1">侧视</button><button data-view="2">俯视</button><button data-view="3">全台</button>
+          <button data-view="0" id="viewBtn">接球</button><button data-view="4" id="frontView">正面</button><button data-view="1">侧视</button><button data-view="2">俯视</button><button data-view="3">全台</button>
         </div>
       </div>
       <div class="viewport" id="viewport">
@@ -43,9 +43,10 @@
         <button class="icon-btn" id="slowBtn" aria-pressed="false">½ 慢放</button>
         <button class="icon-btn" id="resetAnim" aria-label="从头重播" title="从头重播">↻</button>
       </div>
-      <div class="stepbar"><span>拖动画面旋转视角</span>
+      <div class="stepbar"><span>拖动旋转</span><button id="jointDebug" aria-pressed="false">关节调试</button>
         <button id="prevFrame" aria-label="上一帧">‹</button><button id="contactBtn">定位触球</button><button id="nextFrame" aria-label="下一帧">›</button>
       </div>
+      <div id="anglesPanel" hidden></div>
       <section id="study" hidden>
         <div class="diagram-wrap"><canvas id="contactDiagram" aria-label="放大的触球点与旋转方向"></canvas><small id="diagramView"></small></div>
         <div class="explanation">
