@@ -18,6 +18,7 @@ button.primary:hover:not(:disabled),.play-btn:hover:not(:disabled){background:#8
 .brand small{color:var(--muted);margin-top:3px;font-size:9px}
 .muted{color:#8da4b1}
 .top-meta,.intro p,footer,.stepbar,.note,.panel-sub,.statline,.feedback p,.explanation p,dialog p{color:var(--muted);font-size:13px;line-height:1.7}
+.offline-status{font:10px var(--mono);color:var(--cyan);border:1px solid #2c5d5b;border-radius:10px;padding:2px 7px}
 .live-dot,.hud-pill i{width:7px;height:7px;border-radius:50%;background:var(--cyan);box-shadow:0 0 9px #49e4c37f}
 .intro{padding:20px 0 23px}
 h1,h2,h3,p{margin:0}
@@ -73,6 +74,12 @@ h1 em{font-style:normal;color:var(--cyan)}
 .controls label{font-size:13px;color:#c3d5de;margin-top:9px}
 output{color:var(--cyan);font:12px var(--mono)}
 .controls input{width:100%;height:19px;margin:4px 0}
+.training-controls{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 14px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.training-controls label,.timing-select{display:grid;gap:4px;font-size:12px;color:#c3d5de}
+.training-controls select,.timing-select select{min-width:0;background:#10212e;color:var(--fg);border:1px solid #28404e;border-radius:6px;padding:7px}
+.length-choice{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:12px 0;color:var(--muted);font-size:12px}
+.length-answer{min-height:34px;padding:5px 8px;font-size:12px}
+.timing-select{margin:12px 0}
 .statline{margin:9px 0}
 .statline strong{font-family:inherit}
 .score{margin-top:25px}
@@ -119,6 +126,7 @@ footer{font-size:11px;padding:15px 0 22px}
  .controls input{height:27px}.top-meta{font-size:11px}.brand small{font-size:7px}.brand{font-size:13px}
  #study{grid-template-columns:105px minmax(0,1fr)}#contactDiagram{height:112px}.explanation p,#stats,#mechanicsLegend{font-size:11px}
  #studyTitle{font-size:14px}footer{font-size:10px}
+ .training-controls{grid-template-columns:1fr 1fr}.training-controls label:last-child{grid-column:1/-1}
 }
 @media(max-width:385px){
  .scene-tools button{padding:6px 5px;font-size:11px}.scene-head h2{font-size:13px}.stepbar button{padding:6px 8px}

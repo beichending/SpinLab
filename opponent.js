@@ -19,45 +19,89 @@
   const ready=new T.Quaternion().setFromEuler(new T.Euler(.15,-.18,-.95));
   function motion(shot,time){
     const receive=shot.frame.n.z<0;
-    const recover=receive?1:smooth((time-.085)/.38);
-    const swing=smooth((time+.09)/.174);
-    const brush=shot.racketVelocity.x/Math.max(1,len(shot.racketVelocity));
-    const load=(1-recover)*(1-swing),drive=swing*(1-recover);
-    const center=v(-.012,1.136,-1.60),rotation=ready.clone();
-    if(!receive){
-      const bat=pose(shot,time),{x,y,z}=bat.axes;
-      center.lerpVectors(bat.center,center.clone(),recover);
-      rotation.setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z)).slerp(ready,recover);
+    if(receive){
+      const recover=1,swing=smooth((time+.09)/.174),center=v(-.012,1.136,-1.60);
+      const local=(x,y,z)=>v(x,y,z).applyQuaternion(ready).add(center);
+      const pelvis=v(.115,.76,-2.005),rot=new T.Quaternion().setFromEuler(new T.Euler(.27,-.06,.06,'YXZ'));
+      const torso=(x,y,z)=>v(x,y,z).applyQuaternion(rot).add(pelvis);
+      const rs=torso(-.199,.502,0),ls=torso(.199,.502,0),rw=local(-.015,-.158,-.045),grip=local(0,-.117,0);
+      const lw=v(.325,1.135,-1.55),re=bend(rs,rw,v(-1,-.68,-.25),.313,.267),le=bend(ls,lw,v(.85,-1,-.32),.31,.265);
+      const legs=[-1,1].map(sign=>{const hip=pelvis.clone().add(v(sign*.109,-.021,0)),ankle=v(.072+sign*.31,.093,-1.95+sign*.09),knee=bend(hip,ankle,v(sign*.26,0,1),.41,.418);return {hip,knee,ankle}});
+      return {pelvis,rot,rs,ls,rw,lw,grip,re,le,legs,center,rotation:ready,head:torso(0,.715,.067),neck:torso(0,.58,.005),recover,servePhase:'receive'};
     }
-    const local=(x,y,z)=>v(x,y,z).applyQuaternion(rotation).add(center);
-    // Right and left refer to the athlete. Their right shoulder is on screen left.
-    const pelvis=v(.115+.048*(drive-load)*brush-.07*recover,
-      .82-.044*load+.014*drive,-2.005+.052*drive);
-    const rot=new T.Quaternion().setFromEuler(new T.Euler(.27+.10*load,
-      -.06-.25*load+.27*drive+.18*brush*(drive-load),.06+.035*load-.05*recover,'YXZ'));
-    const torso=(x,y,z)=>v(x,y,z).applyQuaternion(rot).add(pelvis);
-    const rs=torso(-.199,.502,0),ls=torso(.199,.502,0);
-    const rw=local(-.015,-.158,-.045),grip=local(0,-.117,0);
-    const lw=v(.325+.128*drive+.044*load,1.135+.057*load-.035*drive,-1.55-.138*drive);
-    const re=bend(rs,rw,v(-1,-.68,-.25),.313,.267);
+    // Forehand-first server pose. +Z points to the receiver, so the right
+    // shoulder and right foot stay behind the left side during the load.
+    const bat=pose(shot,time),{x,y,z}=bat.axes;
+    const rotation=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z));
+    const contactGrip=v(bat.center.x,bat.center.y,bat.center.z).add(v(y.x,y.y,y.z).multiplyScalar(-.117));
+    const pre=smooth((time+.30)/.30),post=smooth((time+.015)/.26);
+    const load=1-pre,drive=smooth((time+.075)/.19),recover=smooth((time-.05)/.34);
+    const hook=shot.family==='hook';
+    const back=shot.family==='backhand',key=shot.reference?.key;
+    const lift=hook||['绕臂','高引','抬肘','高砍','假勾','绕勾'].includes(key);
+    const turn=back?.13:hook?.56:shot.family==='reverse'?.62:.43;
+    const phase=clamp(1+time/shot.toss.duration,0,1);
+    const bodyYaw=-turn+(turn+.09)*drive+.14*recover+(key==='换肩'?.28*Math.sin(phase*2*Math.PI):0);
+    const sink=key==='高砍'?.10:key==='腋下'?.055:.025;
+    const pelvis=v((back?.075:-.12)+.055*drive,.80-sink*(1-recover)+.025*recover,-2.08+.12*drive+.10*recover);
+    const rot=new T.Quaternion().setFromEuler(new T.Euler(.25+.10*load-.04*recover,bodyYaw,.055-.035*drive,'YXZ'));
+    const torso=(a,b,c)=>v(a,b,c).applyQuaternion(rot).add(pelvis);
+    const rs=torso(-.205,.505,0),ls=torso(.205,.505,0);
+    const rw=contactGrip;
+    // The free left hand tracks the physical ball until release, then opens.
+    const held=shot.toss&&time<=shot.toss.releaseTime;
+    const lw=ballPosition(shot,shot.toss.releaseTime).lerp(v(.23,1.12,-1.68),smooth(phase*1.8));
+    lw.y+=.19*Math.sin(Math.PI*phase);
+    const re=bend(rs,rw,lift?v(-1,-.10,-.40):v(-1,-.70,-.22),.313,.267);
     const le=bend(ls,lw,v(.85,-1,-.32),.31,.265);
     const legs=[-1,1].map(sign=>{
       const hip=pelvis.clone().add(v(sign*.109,-.021,0));
-      const ankle=v(.072+sign*.31,.093,-1.95+sign*.09);
+      // Athlete right foot (sign -1) is the rear foot in the forehand stance.
+      const ankle=v(sign<0?-.29:.27,.093,sign<0?-2.18:-1.84);
       const knee=bend(hip,ankle,v(sign*.26,0,1),.41,.418);
       return {hip,knee,ankle};
     });
-    return {pelvis,rot,rs,ls,rw,lw,grip,re,le,legs,center,rotation,
-      neck:torso(0,.58,.005),head:torso(0,.715,.067),recover};
+    return {pelvis,rot,rs,ls,rw,lw,grip:rw,re,le,legs,center:bat.center,rotation,
+      axes:bat.axes,neck:torso(0,.58,.005),head:torso(0,.715,.067),recover,
+      servePhase:time<shot.toss?.releaseTime?'hold':time<0?'load':time<.05?'contact':'follow'};
+  }
+  function ballPosition(shot,time){
+    if(root.SpinPhysics?.serveBallAt){const p=root.SpinPhysics.serveBallAt(shot,time);return v(p.x,p.y,p.z)}
+    return v(shot.position.x,shot.position.y,shot.position.z);
   }
 
   function build(scene,bat){
     const group=parent=>{const g=new T.Group();parent.add(g);return g};
     const player=group(scene);
+    const directHolder=group(scene);directHolder.visible=false;directHolder.name='MIT wooden mannequin asset';
+    const directFingerDetails=group(scene);directFingerDetails.visible=false;directFingerDetails.name='wooden grip detail';
+    let directRoot=null,directBones=null;
+    function loadDirectMannequin(){
+      // Use the fully articulated wooden rig for training. Original asset for comparison.
+      if(!new URLSearchParams(location.search).has('glb')||!root.GLTFLoader||directRoot)return;
+      const loader=new root.GLTFLoader();
+      loader.load('vendor/mannequin.glb',gltf=>{
+        directRoot=gltf.scene;directRoot.name='wooden-mannequin';
+        directRoot.traverse(object=>{
+          if(object.isMesh){object.castShadow=true;object.receiveShadow=true;
+            if(object.material){object.material=new T.MeshStandardMaterial({color:0xc9935d,roughness:.62,metalness:0})}}
+        });
+        const box=new T.Box3().setFromObject(directRoot),height=Math.max(box.max.y-box.min.y,.1);
+        directRoot.scale.setScalar(1.72/height);
+        directHolder.add(directRoot);directHolder.visible=true;player.visible=false;
+        directBones={};directRoot.traverse(object=>{if(object.isBone||/^(hips|spine|arm[LR]|elbow[LR]|hand[LR]|leg[LR]|knee[LR]|foot[LR]|neck)$/.test(object.name))directBones[object.name]=object});
+        directRoot.updateMatrixWorld(true);
+      },undefined,error=>console.warn('木质人偶 GLB 加载失败，使用程序关节模型',error.message));
+    }
+    if(root.GLTFLoader)loadDirectMannequin();
+    else if(typeof window!=='undefined')window.addEventListener('spinlab-gltf-ready',loadDirectMannequin,{once:true});
     const material=color=>new T.MeshStandardMaterial({color,roughness:.79});
-    const shirt=material(0x08757b),mint=material(0x4ad7b8),ice=material(0xd8f6f1);
-    const navy=material(0x192e48),sole=material(0x142237),skin=material(0xc68660);
-    const hair=material(0x17212d),brow=material(0x291e23),lip=material(0x8b4341);
+    const wood=material(0xb77b45),woodLight=material(0xd3a26a),woodHighlight=material(0xf0c887);
+    const woodDark=material(0x6b3f24),woodJoint=material(0x8b572f),woodShadow=material(0x482c20);
+    // The fallback is deliberately monochrome wood. Joint contrast comes from
+    // geometry and shading rather than clothing, hair, eyes, or skin colors.
+    const shirt=woodLight,mint=woodLight,ice=woodLight,navy=wood,sole=wood,skin=woodLight;
+    const hair=wood,brow=woodLight,lip=woodLight;
     const sphere=new T.SphereGeometry(1,24,18);
     const mesh=(parent,geo,mat,x=0,y=0,z=0)=>{
       const m=new T.Mesh(geo,mat);parent.add(m);m.position.set(x,y,z);return m;
@@ -65,6 +109,18 @@
     const oval=(parent,mat,x,y,z,w,h,d)=>{
       const m=mesh(parent,sphere,mat,x,y,z);m.scale.set(w,h,d);return m;
     };
+    // The source mannequin has no finger bones, so add a clear wooden palm,
+    // thumb, index and three curled finger segments to the gripping hand.
+    oval(directFingerDetails,woodLight,0,0,0,.034,.048,.027);
+    const finger=(x,y,z,length,roll=0)=>{
+      const g=group(directFingerDetails);g.position.set(x,y,z);g.rotation.z=roll;
+      mesh(g,new T.CylinderGeometry(.006,.007,length,12),woodLight,0,-length/2,0);
+    };
+    finger(-.017,-.032,.011,.052,.16);
+    finger(.015,-.048,.006,.055,-.10);
+    finger(.022,.006,-.004,.045,-.04);
+    finger(.010,.018,-.006,.043,-.05);
+    finger(-.004,.028,-.005,.040,-.08);
     const band=(parent,mat,r1,r2,h,y,z=0,depth=1)=>{
       const m=mesh(parent,new T.CylinderGeometry(r1,r2,h,32),mat,0,y,z);
       m.scale.z=depth;return m;
@@ -100,7 +156,7 @@
       const seam=oval(body,mint,.177*side,.36,.064,.016,.14,.012);
       seam.rotation.z=-side*.262;
     }
-    oval(player,navy,0,0,0,.181,.117,.124).name='hips';
+    oval(player,woodJoint,0,0,0,.181,.117,.124).name='hips';
     const hips=player.getObjectByName('hips');
     const head=group(player);
     oval(head,skin,0,.008,-.004,.099,.127,.102);
@@ -130,7 +186,8 @@
       }
       const elbow=oval(player,skin,0,0,0,.037,.037,.037);
       const wrist=oval(player,skin,0,0,0,.027,.027,.027);
-      return (a,b,c)=>{upper.align(a,b);fore.align(b,c);elbow.position.copy(b);wrist.position.copy(c)};
+      const shoulder=oval(player,woodJoint,0,0,0,.078,.078,.078);
+      return (a,b,c)=>{upper.align(a,b);fore.align(b,c);shoulder.position.copy(a);elbow.position.copy(b);wrist.position.copy(c)};
     });
     const free=group(player);
     oval(free,skin,0,.032,0,.038,.053,.024);
@@ -163,8 +220,46 @@
         joint.position.copy(knee);foot.position.copy(ankle);
       };
     });
+    const updateDirect=(s,ball)=>{
+      if(!directRoot||!directBones)return;
+      const assetBase=v(0,-.96,0);directHolder.position.copy(s.pelvis).add(assetBase);directHolder.quaternion.copy(s.rot);
+      const drive=s.servePhase==='hold'?0:s.servePhase==='load'?.25:s.servePhase==='contact'?1:.78;
+      const q=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z,'XYZ'));
+      if(directBones.hips)directBones.hips.rotation.copy(new T.Euler(.03*drive,.10*drive,0));
+      if(directBones.spine)directBones.spine.rotation.copy(new T.Euler(.04+.14*drive,-.12*drive,.05*drive));
+      // The GLB's default bone axis runs from each joint down its local -Y.
+      // Convert the same world-space IK chain used by the fallback mannequin
+      // into local bone quaternions so the red forehand rubber stays on the
+      // receiver-facing side of the blade.
+      const point=(p)=>new T.Vector3(p.x,p.y,p.z);
+      const orient=(name,a,b)=>{
+        const bone=directBones[name];if(!bone)return;
+        const dir=point(b).sub(point(a)).normalize();
+        const world=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,-1,0),dir);
+        if(bone.parent){const parent=bone.parent.getWorldQuaternion(new T.Quaternion()).invert();bone.quaternion.copy(parent.multiply(world));}
+        else bone.quaternion.copy(world);
+        directRoot.updateMatrixWorld(true);
+      };
+      orient('armR',s.rs,s.re);orient('elbowR',s.re,s.rw);
+      if(directBones.handR){
+        const handleEnd=point(s.rw).add(point(s.axes?.y||v(0,-1,0)).multiplyScalar(-.10));
+        orient('handR',s.rw,handleEnd);
+      }
+      orient('armL',s.ls,s.le);orient('elbowL',s.le,s.lw);
+      if(directBones.handL)orient('handL',s.lw,s.lw.clone().add(new T.Vector3(0,-.08,0)));
+      directRoot.updateMatrixWorld(true);
+      // The scene racket is driven from the solved blade pose, so its red face
+      // is unambiguous even while the skinned hand is being updated.
+      bat.position.copy(s.center);bat.quaternion.copy(s.rotation);
+      const handPosition=directBones.handR.getWorldPosition(new T.Vector3());
+      const handQuaternion=directBones.handR.getWorldQuaternion(new T.Quaternion());
+      directFingerDetails.position.copy(handPosition);directFingerDetails.quaternion.copy(handQuaternion);
+      directFingerDetails.visible=true;
+    };
     return (s,ball)=>{
       bat.position.copy(s.center);bat.quaternion.copy(s.rotation);
+      updateDirect(s,ball);
+      if(directRoot)return;
       body.position.copy(s.pelvis);body.quaternion.copy(s.rot);hips.position.copy(s.pelvis);
       head.position.copy(s.head);
       const look=v().subVectors(ball,s.head);
@@ -177,3 +272,4 @@
   }
   root.SpinOpponent={build,motion};
 })(globalThis);
+

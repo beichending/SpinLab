@@ -78,9 +78,12 @@
 <div class="toast" id="toast" role="status"></div>
 <script src="vendor/three.min.js"></script>
 <script src="mechanics.js"></script>
+<script src="references.js"></script>
 <script src="opponent.js"></script>
+<script src="training.js"></script>
 <script src="scene.js"></script>
 <script src="app.js"></script>
+<script type="module">import {GLTFLoader} from './vendor/GLTFLoader.js';window.GLTFLoader=GLTFLoader;window.dispatchEvent(new Event('spinlab-gltf-ready'));</script>
 <script>
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(console.error));

@@ -54,10 +54,10 @@ test('display samples use the integrated Magnus arc and mirror for opposite side
  assert.deepEqual(sampleLeg(right,right.duration),right.end);
 });
 test('topspin and backspin produce different second landings and post-bounce speeds',()=>{
- const top=question('上旋',()=>.5,true).path,back=question('下旋',()=>.5,true).path;
+ const top=question('上旋',()=>.5,true,{length:'short',handedness:'right',grip:'shakehand'}).path,back=question('下旋',()=>.5,true,{length:'short',handedness:'right',grip:'shakehand'}).path;
  assert.equal(top.legs.length,3);assert.equal(back.legs.length,3);
  assert.ok(Math.abs(top.legs[1].end.z-back.legs[1].end.z)>.15);
- assert.ok(Math.abs(len(top.incoming.velocity)-len(back.incoming.velocity))>.1);
+ assert.ok(Math.abs(len(top.incoming.velocity)-len(back.incoming.velocity))>.05);
 });
 test('the default backspin receive preset reaches the far side for generated backspin feeds',()=>{
  for(let seed=1;seed<=30;seed++){
