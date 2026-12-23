@@ -9,7 +9,7 @@
   const scene=SpinView.create(field);
   const S=P.SPINS;
   const order=[S[5],S[0],S[7],S[2],S[4],S[3],S[6],S[1],S[8]];
-  const captions=['接球者视角','右侧视角','俯视 · 上方为对手','全台视角','正面视角'];
+  const captions=['接球者视角','右侧视角','俯视 · 上方为对手','全台视角','正面视角','触球正面','触球侧面','触球背面'];
   const titles={challenge:['SPIN RECOGNITION','观察对手击球'],lab:['CONTACT LAB','观察摩擦与转轴'],return:['RETURN CHALLENGE','调整你的接球']};
   const presets=P.PRESETS;
   const makeRound=()=>({number:1,score:0,first:0,quality:0,question:null,selected:null,done:false,summary:false});
@@ -62,7 +62,7 @@
     const second=clip.path.bounces?.[1];
     setText('#stats','分量（转/秒）　'+component(p.top,'上','下')+'　'+component(p.side,'右','左')+
       (clip.path.valid&&second?'　·　二跳距网 '+format(second.position.z*100,0)+' cm　·　落台前 '+format(P.len(second.velocity),2)+' m/s':'　·　'+(clip.shot.serveLength?.label||'长球')));
-    setText('#diagramView',['正视','侧视','俯视','斜视','正面'][view]+' · 球面放大');
+    setText('#diagramView',['正视','侧视','俯视','斜视','正面','正面','侧视','背面'][view]+' · 球面放大');
     SpinView.diagram($('#contactDiagram'),hit,view);
   }
   new ResizeObserver(()=>{ if(clip)updateStudy() }).observe($('#contactDiagram'));
@@ -88,7 +88,14 @@
   }
   // Slow down the contact window equally for bat and ball. Timeline units are playback seconds.
   let HIT=.72;
-  let debug=false;
+  let debug=false,compare=false;
+  $('#compare').onclick=()=>{
+    compare=!compare;
+    $('#compare').setAttribute('aria-pressed',String(compare));
+    if(compare&&view<5)selectView(5);
+    $('#contactBtn').onclick();
+  };
+  for(const id of ['normal','friction','axis'])$('#'+id).onchange=draw;
   $('#jointDebug').onclick=()=>{
     debug=!debug;
     $('#jointDebug').setAttribute('aria-pressed',String(debug));
@@ -102,7 +109,12 @@
     const active=mode==='challenge';
     $('#jointDebug').hidden=$('#frontView').hidden=!active;
     $('#anglesPanel').hidden=!(active&&debug);
-    scene.draw({...clip,time:t,view,guides,debug:active&&debug});
+    $('#inspect').hidden=!active;
+    $('#vectors').hidden=!(active&&guides);
+    $('#strip').hidden=!(active&&compare);
+    scene.draw({...clip,time:t,view,guides,debug:active&&debug,
+      strip:active&&compare?$('#frames'):null,
+      vectors:active?['normal','friction','axis'].map(k=>$('#'+k).checked):[true,true,true]});
     $('#progress').style.width=(100*progress)+'%';
     $('#scrubber').value=Math.round(progress*1000);
     $('#contactTick').style.left=(100*HIT/clip.duration)+'%';
@@ -341,7 +353,7 @@
     openMode(mode);if(mode==='challenge')play(true);
   }
   function openMode(nextMode){
-    mode=nextMode;view=0;playing=false;cancelAnimationFrame(token);
+    compare=false;mode=nextMode;view=0;playing=false;cancelAnimationFrame(token);
     all('.mode-tab').forEach(b=>{
       b.classList.toggle('active',b.dataset.mode===mode);
       b.setAttribute('aria-pressed',b.dataset.mode===mode);
@@ -361,7 +373,7 @@
   }
   function speed(value){slow=value;$('#slowBtn').setAttribute('aria-pressed',slow)}
   all('.mode-tab').forEach(b=>b.onclick=()=>openMode(b.dataset.mode));
-  all('[data-view]').forEach(b=>b.onclick=()=>selectView(+b.dataset.view));
+  all('[data-view]').forEach(b=>b.onclick=()=>{selectView(+b.dataset.view);if(view>=5)$("#contactBtn").onclick()});
   $('#playBtn').onclick=()=>playing?seek(progress):play();
   $('#slowBtn').onclick=()=>speed(!slow);
   $('#resetAnim').onclick=()=>play(true);

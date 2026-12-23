@@ -7,13 +7,13 @@ const node=()=>({getContext:t=>t==='2d'?ctx:null,style:{},dataset:{},clientWidth
 const elements={},select=k=>elements[k]??=node();
 const tabs=['challenge','return','lab'].map(mode=>({...node(),dataset:{mode}}));
 Object.assign(globalThis,{localStorage:{getItem:k=>k.endsWith("settings")?JSON.stringify({difficulty:5}):null},window:globalThis,THREE,document:{createElement:node,querySelector:select,querySelectorAll:k=>k==='.mode-tab'?tabs:[]},devicePixelRatio:1,ResizeObserver:class{observe(){}},cancelAnimationFrame(){},requestAnimationFrame(){},setInterval(){}});
-for(let name of ['mechanics','references','recognition','opponent','training','scene','app'])await import('../'+name+'.js');
+for(let name of ['mechanics','references','recognition','rig/humanoid','rig/hand','opponent','training','scene','app'])await import('../'+name+'.js');
 for(let tab of tabs){tab.onclick();select('#contactBtn').onclick();assert.ok(select('#sidePanel').innerHTML.length>0)}
 
 
 globalThis.innerWidth=900;
 tabs[0].onclick();
-select('#spinHand').value='left';
+select('#compare').onclick();assert.equal(select('#vectors').hidden,true);select('#compare').onclick();select('#spinHand').value='left';
 select('#spinHand').onchange();
 select('#jointDebug').onclick();
 select('#contactBtn').onclick();

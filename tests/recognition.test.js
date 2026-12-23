@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.js';
 globalThis.THREE=THREE;
-for(const mod of ['mechanics','references','recognition','opponent'])await import('../'+mod+'.js');
+for(const mod of ['mechanics','references','recognition','rig/humanoid','rig/hand','opponent'])await import('../'+mod+'.js');
 const P=SpinPhysics;
 test('all 60 calibrated paths keep arms connected, meet the tossed ball and preserve the collision',()=>{
   const labels=new Set();

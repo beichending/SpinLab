@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../vendor/three.module.js';
 globalThis.THREE=T;
-for(const file of ['mechanics','references','recognition','opponent'])await import('../'+file+'.js');
+for(const file of ['mechanics','references','recognition','rig/humanoid','rig/hand','opponent'])await import('../'+file+'.js');
 const V=(...p)=>new T.Vector3(...p);
 test('bilingual catalogue and both shakehand rigs, release through recovery',()=>{
   const scene=new T.Scene(),bat=new T.Group(),update=SpinOpponent.build(scene,bat);
@@ -13,8 +13,8 @@ test('bilingual catalogue and both shakehand rigs, release through recovery',()=
   });
   const limits=SpinRecognition.limits;
   assert.equal(new Set(SpinReferences.map(r=>r.english)).size,60);
-  assert.ok(bat.parent.parent.name.includes('Wrist'));
-  const frozen=bat.parent.matrix.clone();
+  assert.ok(bat.parent.parent.parent.parent.name==='Wrist');
+  const frozen=bat.parent.parent.matrix.clone();
   for(const ref of SpinReferences){
     assert.match(ref.name,/[一-龥]/);
     for(const handedness of ['right','left']){
@@ -27,8 +27,8 @@ test('bilingual catalogue and both shakehand rigs, release through recovery',()=
         phases.add(m.servePhase);
         update(m,s.position);
         bat.updateWorldMatrix(true,false);
-        if(!prev)frozen.copy(bat.parent.matrix);
-        assert.ok(bat.parent.matrix.equals(frozen));
+        if(!prev)frozen.copy(bat.parent.parent.matrix);
+        assert.ok(bat.parent.parent.matrix.equals(frozen));
         assert.ok(bat.getWorldPosition(V()).distanceTo(m.center)<1e-6,ref.name);
         assert.ok(bat.localToWorld(V(0,-.117,0)).distanceTo(m.grip)<1e-6);
         assert.ok(V(0,1,0).applyQuaternion(m.foreQ).angleTo(m.rw.clone().sub(m.re))<1e-6);
@@ -43,20 +43,24 @@ test('bilingual catalogue and both shakehand rigs, release through recovery',()=
           assert.ok(Number.isFinite(q.x+q.y)&&q.z<1);
         }
       }
-      assert.equal(phases.size,4);
+      assert.equal(phases.size,7);
     }
   }
 });
 test('finger pads clear both rubbers and the handle shaft',()=>{
   const scene=new T.Scene(),bat=new T.Group();
-  SpinOpponent.build(scene,bat);
-  const hand=scene.getObjectByName('Playing hand');hand.updateMatrixWorld(true);
+const update=SpinOpponent.build(scene,bat);
+  for(const handedness of ["left","right"]){
+  const {shot}=SpinRecognition.question(SpinReferences[0],()=>.5,{handedness});
+  for(const relaxed of [0,.25,.5,.75,1]){
+  update({...SpinOpponent.motion(shot,0),relaxed},shot.position);
+  const hand=scene.getObjectByName('Playing hand');hand.parent.updateMatrixWorld(true);
   assert.equal(hand.children.filter(c=>c.isGroup).length,5);
   hand.traverse(mesh=>{
     if(!mesh.isMesh)return;
     const a=mesh.geometry.attributes.position;
     for(let i=0;i<a.count;i++){
-      const p=V().fromBufferAttribute(a,i).applyMatrix4(mesh.matrixWorld);
+      const p=V().fromBufferAttribute(a,i).applyMatrix4(mesh.matrixWorld).applyMatrix4(hand.matrixWorld.clone().invert());
       assert.ok(Math.hypot(p.x,p.y)>.078||Math.abs(p.z)>=.006-1e-5,'rubber '+mesh.parent.name);
       if(p.y<=-.067&&p.y>=-.175){
         const radius=.013+(-p.y-.067)*.004/.108;
@@ -64,4 +68,5 @@ test('finger pads clear both rubbers and the handle shaft',()=>{
       }
     }
   });
+  }}
 });

@@ -4,7 +4,7 @@ import * as THREE from '../vendor/three.module.js';
 import '../mechanics.js';
 import '../references.js';
 globalThis.THREE=THREE;
-await import('../opponent.js');
+await import('../recognition.js');await import('../rig/humanoid.js');await import('../rig/hand.js');await import('../opponent.js');
 const P=SpinPhysics;
 test('49 + 11 references produce valid recognition and return feeds with a connected handle',()=>{
   assert.equal(SpinReferences.length,60);
@@ -37,3 +37,5 @@ test('wooden joints render during serve and return',()=>{
     }
   }
 });
+
+

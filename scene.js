@@ -47,7 +47,7 @@
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if(!w||!h) return;
     const c=size(canvas,w,h),R=Math.min(w,h)*.29;
-    const toward=norm([V(0,0,1),V(1,.14,.05),V(0,1,.001),V(.68,.45,1),V(0,0,1)][view]);
+    const toward=norm([V(0,0,1),V(1,.14,.05),V(0,1,.001),V(.68,.45,1),V(0,0,1),V(0,0,1),V(1,0,0),V(0,0,-1)][view]);
     const right=norm(cross(V(0,1,0),toward)),up=cross(toward,right);
     const proj=v=>({x:w/2+R*dot(v,right),y:h/2-R*dot(v,up)});
     const center=proj(V());
@@ -169,6 +169,13 @@
     };
     function setCamera(shot,view,time) {
       const receive=shot.frame.n.z<0;
+      if(view>=5){
+        const m=root.SpinOpponent.motion(shot,time);
+        const target=vec(m.center).lerp(m.rw,.46);
+        const dir=orbit||[V(0,0,1),V(1,0,0),V(0,0,-1)][view-5];
+        camera.position.copy(target).addScaledVector(vec(dir).normalize(),.71*Math.max(1,1/camera.aspect));
+        camera.lookAt(target);camera.updateMatrixWorld();return;
+      }
       const ease=clamp((time-.032)/.19,0,1);
       const wide=view===3 ? 1 : ease*ease*(3-2*ease);
       const lead=!receive && view===0 && !orbit ? clamp((-time-.018)/.063,0,1):0;
@@ -238,9 +245,23 @@
       if(s.calibrated||pose.axes.z.z>0)disk(c,project(s.grip),px(s.grip,.035),skin);
       if(!behind) drawBall();
     }
+    
+    let debugRig,lastStrip;
     function draw() {
       if(!frame) return;
-      const {shot,path,time,view,guides,prepare,servePath,debug}=frame;
+      const {shot,path,time,view,guides,prepare,servePath,debug,strip,vectors=[true,true,true]}=frame;
+      if(strip&&(lastStrip?.shot!==shot||lastStrip.view!==view)){
+        const ctx=strip.getContext('2d'),saved=frame,previous=orbit;
+        orbit=null;
+        for(let i=-1;i<=1;i++){
+          frame={...saved,strip:null,debug:false,guides:false,time:i/shot.calibration.fps,view:view<5?5:view};
+          draw();
+          ctx.fillStyle='#142333';ctx.fillRect((i+1)*300,0,300,200);
+          const src=gl?.domElement||overlay,ratio=Math.min(300/src.width,200/src.height);
+          ctx.drawImage(src,300*(i+1.5)-ratio*src.width/2,100-ratio*src.height/2,src.width*ratio,src.height*ratio);
+        }
+        frame=saved;orbit=previous;lastStrip={shot,view};
+      }
       if(w!==container.clientWidth||h!==container.clientHeight){
         w=container.clientWidth;h=container.clientHeight;
         if(!w||!h)return;
@@ -275,12 +296,26 @@
           }
         };
         triad(server.rs,server.upperQ,.11);triad(server.re,server.foreQ,.11);triad(server.rw,server.handQ,.09);
-        arrow(c,project(server.center),project(add(server.center,scale(server.axes.z,.18))),gold,2.5,8);
+        const inspector=debugRig??=root.SpinRig.create(new T.Scene());
+        inspector.apply(server);
+        inspector.base.traverse(b=>{
+          if(!b.parent?.isBone)return;
+          line(c,[b,b.parent].map(n=>project(n.getWorldPosition(new T.Vector3()))),'#74ebef',1.2);
+        });
+        const ray=server.rw.clone().sub(server.rs).normalize(),pole=server.re.clone().sub(server.rs);
+        pole.addScaledVector(ray,-pole.dot(ray)).normalize();
+        arrow(c,project(server.re),project(server.re.clone().addScaledVector(pole,.14)),'#ffacde',2,6);
+        for(const p of [[-.034,-.046,.016],[.006,-.061,-.017],[.007,-.102,-.024],[.007,-.124,-.024],[.007,-.146,-.024]]){
+          disk(c,project(new T.Vector3(...p).applyMatrix4(inspector.bat.matrixWorld)),2,'#fff');
+        }
+        const v=root.SpinRecognition.velocity(shot,time);
+        const residual=inspector.bat.getWorldPosition(new T.Vector3()).distanceTo(server.center);
+        if(guides&&vectors[0])arrow(c,project(server.center),project(add(server.center,scale(server.axes.z,.18))),gold,2.5,8);
         const names={shoulder:'肩抬举',elbow:'肘夹角',twist:'前臂旋转',flex:'腕屈伸',radial:'桡偏＋ / 尺偏−'};
         const values=Object.keys(names).map(k=>names[k]+' '+server.angles[k].toFixed(1)+'°').join('　');
         const hard=Object.keys(names).filter(k=>{const range=root.SpinRecognition.limits[k];return server.angles[k]<range[2]-.001||server.angles[k]>range[3]+.001});
         const warning=hard.length?'超限 · '+hard.map(k=>names[k]).join('、'):server.warnings.length?'软限位 · '+server.warnings.map(k=>names[k]).join('、'):'范围内';
-        document.querySelector('#anglesPanel').innerHTML='<b>'+server.servePhase+'</b>　'+values+'<br>局部轴 X 红 / Y 绿 / Z 蓝　金色为击球面法线　<em>'+warning+'</em>';
+        document.querySelector('#anglesPanel').innerHTML='<b>'+server.servePhase+'</b>　'+values+'<br>局部轴 X 红 / Y 绿 / Z 蓝　粉色为肘方向 · 白点为指腹参考　<em>'+warning+'</em><br>IK 目标差 '+(server.ikResidual*1000).toFixed(1)+' mm · 骨架残差 '+(residual*1000).toFixed(4)+' mm · 碰撞偏差 '+(shot.measured.error*1000).toFixed(4)+' mm · '+v.linear.length().toFixed(2)+' m/s · '+v.angular.length().toFixed(2)+' rad/s';
       }
       if(time>.002) {
         let elapsed=0;
@@ -298,14 +333,14 @@
         const hit=shot.hit, base=project(hit.point);
         const tip=(v,l)=>project(add(hit.point,scale(norm(v),l)));
         c.shadowColor='#06111c';c.shadowBlur=3;
-        arrow(c,base,tip(hit.normal,.082),lilac,2.2);
+        if(vectors[0])arrow(c,base,tip(hit.normal,.082),lilac,2.2);
         arrow(c,base,tip(hit.batContact,.117),white,2.4);
         if(guides && hit.parts.rps>=ZERO_RPS){
           const axis=norm(hit.omega),a=project(add(hit.position,scale(axis,-.108)));
           const b=project(add(hit.position,scale(axis,.108)));
-          line(c,[a,project(hit.position)],gold,2,[4,3]);
-          arrow(c,project(hit.position),b,gold,2.6,11);
-          if(len(hit.tangent)>.05 && hit.tangentImpulse>0)arrow(c,base,tip(hit.tangent,.101),teal,3.2,12);
+          if(vectors[2])line(c,[a,project(hit.position)],gold,2,[4,3]);
+          if(vectors[2])arrow(c,project(hit.position),b,gold,2.6,11);
+          if(vectors[1]&&len(hit.tangent)>.05 && hit.tangentImpulse>0)arrow(c,base,tip(hit.tangent,.101),teal,3.2,12);
         }
         disk(c,base,5,'#0f1f2b');disk(c,base,3.2,white);c.shadowBlur=0;
       }

@@ -46,6 +46,14 @@
       <div class="stepbar"><span>拖动旋转</span><button id="jointDebug" aria-pressed="false">关节调试</button>
         <button id="prevFrame" aria-label="上一帧">‹</button><button id="contactBtn">定位触球</button><button id="nextFrame" aria-label="下一帧">›</button>
       </div>
+      <div id="inspect" hidden>
+        触球特写 <button data-view="5">正面</button><button data-view="6">侧面</button><button data-view="7">背面</button>
+        <button id="compare">对照 ±1 帧</button>
+        <div id="vectors" hidden><label><input type="checkbox" checked id="normal">法线</label>
+        <label><input type="checkbox" checked id="friction">摩擦</label>
+        <label><input type="checkbox" checked id="axis">转轴</label></div>
+        <div id="strip" hidden><canvas id="frames" width="900" height="200"></canvas><div>触球前一帧　　　　　触球　　　　　触球后一帧</div></div>
+      </div>
       <div id="anglesPanel" hidden></div>
       <section id="study" hidden>
         <div class="diagram-wrap"><canvas id="contactDiagram" aria-label="放大的触球点与旋转方向"></canvas><small id="diagramView"></small></div>
@@ -81,6 +89,7 @@
 <script src="mechanics.js"></script>
 <script src="references.js"></script>
 <script src="recognition.js"></script>
+<script src="rig/humanoid.js"></script><script src="rig/hand.js"></script>
 <script src="opponent.js"></script>
 <script src="training.js"></script>
 <script src="scene.js"></script>

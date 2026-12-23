@@ -148,3 +148,10 @@ footer{font-size:11px;padding:15px 0 22px}
 .scene-tools{flex-wrap:wrap}
 .stepbar{flex-wrap:wrap;height:auto;min-height:44px;gap:5px}
 @media(max-width:520px){.scene-head{height:auto;flex-wrap:wrap;gap:6px}.stepbar>span{display:none}.scene-tools button{padding:5px 8px}}
+
+#inspect{padding:8px;text-align:center;font-size:13px}
+#inspect button{padding:6px;border:1px solid #699491;border-radius:8px;margin:2px}
+#inspect button[aria-pressed=true]{background:#95f3db;color:#102538}
+#frames{display:block;width:100%;margin-top:8px}
+#strip{font-size:11px}
+#vectors label{margin:0 6px}

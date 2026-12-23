@@ -158,8 +158,33 @@
         contactSide:-p.contactSide,roll:-p.roll,turn:-p.turn};
       const shot=P.serve(params),path=P.trajectory(shot);
       Object.assign(shot,{calibration:q.shot.calibration,reference:ref,mirrorSource:q.shot,serveLength:path.length});
-      return {shot,path,params,attempts:q.attempts};
+      return synchronize({shot,path,params,attempts:q.attempts});
     }
+    return synchronize(q);
+  }
+  let sampler;
+  function sample(s,t){
+    sampler??=root.SpinRig.create(new T.Scene());
+    const matrix=sampler.apply(root.SpinOpponent.motion(s,t)).matrixWorld;
+    const center=vec().setFromMatrixPosition(matrix),sign=s.family==='backhand'?1:-1;
+    const y=vec().setFromMatrixColumn(matrix,1),z=vec().setFromMatrixColumn(matrix,2).multiplyScalar(sign);
+    return {center,x:y.clone().cross(z),y,z};
+  }
+  function velocity(s,t){
+    const h=.000001,a=sample(s,t-h),b=sample(s,t+h),p=sample(s,t);
+    const linear=b.center.clone().sub(a.center).multiplyScalar(.5/h);
+    const angular=vec();
+    for(const k of ['x','y','z'])angular.add(p[k].clone().cross(b[k].sub(a[k])).multiplyScalar(.25/h));
+    const arm=p.y.clone().multiplyScalar(s.offset).addScaledVector(p.z,P.D.halfThickness);
+    return {linear,angular,arm,normal:p.z,point:p.center.clone().add(arm)};
+  }
+  function synchronize(q){
+    const s=q.shot,v=velocity(s,0);
+    s.measured=v;
+    s.hit=P.collide({position:s.position,ballVelocity:s.ballVelocity,omega:s.omega,ballArm:s.ballArm,
+      normal:v.normal,racketVelocity:v.linear,racketOmega:v.angular,racketArm:v.arm});
+    v.error=v.point.distanceTo(s.hit.point);
+    q.path=P.trajectory(s);s.serveLength=q.path.length;
     return q;
   }
   function mirror(p){return vec(-p.x,p.y,p.z)}
@@ -185,7 +210,7 @@
     const recovery=smooth((f-5)/11);
     const wind=circle?Math.sin(2*Math.PI*(phase-.21)):0;
     const high=circle||['高引','高砍','上挥'].includes(key);
-    const lift=high?.59:key==='腋下'?.13:key==='高抛'?.20:.29;
+    const lift=high?.59:key==='腋下'?.13:key==='高抛'?.20:patterns[style(shot)][3];
     let px=back?.14:n>=27?.06:-.16;
     if(['交叉','假反'].includes(key))px=.24;
     if(key==='假摆'||key==='内摆')px=-.24;
@@ -223,8 +248,12 @@
   const axisQ=(axis,degrees)=>new T.Quaternion().setFromAxisAngle(axis,degrees*rad);
   // Local Y runs along the radius/ulna. Extract Y-X-Z then allow
   // only the last two axes at the wrist. Positive radial goes toward +X.
-  function solveHand(base,arm,target,pose){
-    const transport=quat().setFromUnitVectors(base.arm,arm).multiply(base.neutral);
+  function neutralFrame(upper,arm){
+    const x=upper.clone().cross(arm).normalize();
+    return quat().setFromRotationMatrix(new T.Matrix4().makeBasis(x,arm,x.clone().cross(arm))).multiply(axisQ(Y,65));
+  }
+  function solveHand(upper,arm,target,pose){
+    const transport=neutralFrame(upper,arm);
     const rel=transport.clone().invert().multiply(target).multiply(pose.local);
     const e=new T.Matrix4().makeRotationFromQuaternion(rel).elements;
     const raw={twist:Math.atan2(e[8],e[10])/rad,flex:Math.asin(clamp(-e[9],-1,1))/rad,
@@ -279,7 +308,7 @@
     const dir=wrist.clone().sub(rs).normalize();
     // Select an elbow on the two-link solution circle that points the forearm
     // toward the grip. Keep a small downward preference to resolve ambiguity.
-    for(const swivel of [0,22,-22,45,-45,68,-68]){
+    for(const swivel of [0,22,-22,45,-45,68,-68,90,-90,115,-115,145,-145,180]){
     const pole=palm.clone().applyQuaternion(rotation).negate();
     pole.addScaledVector(dir,-pole.dot(dir)).normalize();
     pole.y-=.26;pole.x-=.08;
@@ -289,13 +318,11 @@
     if(re.clone().sub(rs).angleTo(vec(0,-1,0).applyQuaternion(chest))>135*rad)continue;
     const arm=wrist.clone().sub(re).normalize();
     const deflection=arm.angleTo(palm.clone().applyQuaternion(rotation));
-    const neutral=quat().setFromUnitVectors(palm.clone().applyQuaternion(rotation),arm)
-      .multiply(rotation).multiply(local);
-    const rel=neutral.clone().invert().multiply(rotation).multiply(local);
-    const tangent=X.clone().applyQuaternion(rel);
-    const radial=-Math.atan2(tangent.y,Y.clone().applyQuaternion(rel).y)/rad;
+
+    const {raw:{twist,radial}}=solveHand(re.clone().sub(rs).normalize(),arm,rotation,poses.shakehand);
+    if(Math.abs(twist)>76)continue;
     if(radial>19||radial< -34||deflection>43*rad)continue;
-    const cost=4*deflection**2+140*Math.max(0,deflection-.41)**2+
+    const cost=.00008*twist**2+4*deflection**2+140*Math.max(0,deflection-.41)**2+
       dx**2+dz**2*6+.00032*delta**2+4*(reach-.416)**2+60*Math.max(0,re.y-rs.y-.055)**2+600*Math.max(0,re.y-rs.y-.16)**2;
     if(cost<best){
       const barriers=[barrier(rs,re,wrist,localize,vec(.195,-.141,0),vec(.255,.244,.179)),
@@ -304,7 +331,7 @@
       const localPole=pole.applyQuaternion(along(dir).invert());
       localPole.z=0;localPole.normalize();
       best=cost;
-      result={barriers,rotation,arm,localPole,dx,dz,roll,neutral,
+      result={barriers,rotation,arm,localPole,dx,dz,roll,
         ray:dir.clone().applyQuaternion(localize),
         plane:pole.clone().applyQuaternion(along(dir)).applyQuaternion(localize)};
     }
@@ -314,6 +341,17 @@
     anchors.set(shot,result);
     return result;
   }
+  // Preferred coil, extension, loading yaw, backswing height and early roll.
+  const patterns={
+    pendulum:[86,129,-.77,.29,-8],reverse:[80,124,-.91,.32,12],
+    hook:[69,122,-.82,.47,16],backhand:[76,137,.18,.26,-6],
+    tomahawk:[63,128,-.32,.60,14],fast:[94,149,-.48,.23,-4]
+  };
+  function style(s){
+    if(s.reference.key==='高砍')return 'tomahawk';
+    if(s.family==='fastLong')return 'fast';
+    return patterns[s.family]?s.family:'pendulum';
+  }
   function trunk(shot,t,fit){
     const m=shot.calibration,f=t*m.fps,key=shot.reference.key;
     const back=shot.family==='backhand',side=m.n>=27&&m.n!==57;
@@ -322,7 +360,7 @@
     const hip=smooth((f+10)/13),shoulder=smooth((f+7)/11),release=smooth((f+4)/6);
     const drop=clamp(curve(m.bend,f)*.01,-.015,.26)*(1-recover);
     const slide=curve(m.shift,f)*.006;
-    const yaw=(side?-.89:back?.18:-.48)*(1-shoulder)+.13*shoulder+
+    const yaw=patterns[style(shot)][2]*(1-shoulder)+.13*shoulder+
       (key==='换肩'?.27*Math.sin(phase*2*Math.PI):0);
     const setback=(back?0:clamp(.026+m.bend[4]*.008,.04,.215))-(fit?.dz||0);
     const stance=fit?.dx||0;
@@ -357,7 +395,7 @@
     const profile=poses[shot.grip],{heel,handle}=profile;
     const base=anchor(shot,bend);
     const {m,f,key,back,side,raised,recover,phase,hip,shoulder,pelvis,rot,torso,rs,ls,setback,stance}=trunk(shot,t,base);
-    const {center,dt}=guide(shot,t);
+    const {center,dt}=guide(shot,t),goal=vec().copy(center);
     // Preserve the actual instantaneous velocity at the contact point.
     const normal=vec().copy(shot.frame.n);
     const impactTurn=quat().setFromAxisAngle(normal,shot.turn*dt);
@@ -367,9 +405,8 @@
     // Drive the shoulder-wrist span using the elbow angle. The arm loads
     // before the wrist turns, extends through the stroke, then folds back.
     // Fade the radial constraint at impact with zero derivative.
-    const fast=shot.reference.length==='fastLong'||shot.reference.length==='long';
-    const coil=raised?69:back?76:side?79:86;
-    const extension=fast?149:raised?122:back?137:129;
+
+    const [coil,extension,,,pronation]=patterns[style(shot)];
     const aim=curve([99,coil+9,coil,coil+6,108,extension,extension-8,95],f);
     const span=Math.sqrt(.322**2+.298**2-2*.322*.298*Math.cos(aim*Math.PI/180));
     const ray=rw.clone().sub(rs);
@@ -412,13 +449,13 @@
     const pre=f<0, ease=smooth(Math.abs(f)/6)*(1-.7*recover);
     // Signed video cues only. Axial rotation belongs to the forearm, not
     // the blade. The two small wrist deviations are local to the palm.
-    const roll=clamp((pre?windup:finish)*.44,-32,32)*ease;
+    const roll=clamp((pre?windup:finish)*.44+(pre?pronation:0),-32,32)*ease;
     const twist=quat().setFromAxisAngle(arm,roll*Math.PI/180);
     const deviation=clamp(((pre?start:end)-impact)*.20,-10,10)*ease;
     const coupled=twist.multiply(swing).multiply(base.rotation)
       .multiply(quat().setFromAxisAngle(vec(0,0,1),deviation*Math.PI/180));
     const target=impactTurn.clone().multiply(base.rotation).slerp(coupled,smooth(Math.abs(f)/1.65));
-    solved=solveHand(base,arm,target,profile);
+    solved=solveHand(re.clone().sub(rs).normalize(),arm,target,profile);
     rotation=solved.rotation;
     Object.assign(center,rw.clone().sub(heel.clone().applyQuaternion(rotation)));
     const deficit=(.855-center.y)*smooth((center.z+1.57)/.115);
@@ -444,11 +481,11 @@
       const ankle=vec((back?.03:-.11)+stance+s*.292,.093,-2-setback+s*(side?.19:.094));
       return {hip:hipJoint,ankle,knee:bend(hipJoint,ankle,vec(s*.32,0,1),.41,.418)};
     });
-    return {calibrated:true,style:shot.grip,angles,warnings,foreQ:solved.foreQ,handQ:solved.handQ,upperQ,center,axes,rotation,pelvis,rot,rs,ls,re,le,rw,grip,lw,legs,recover,
+    return {ikResidual:goal.distanceTo(center),calibrated:true,style:shot.grip,angles,warnings,foreQ:solved.foreQ,handQ:solved.handQ,upperQ,center,axes,rotation,pelvis,rot,rs,ls,re,le,rw,grip,lw,legs,recover,
       head:torso(0,.70,.082),neck:torso(0,.58,.005),
-      servePhase:f<-5?'引拍':f<-.5?'加速':f<.5?'触球':'随挥'};
+      relaxed:1-smooth(phase*1.8),template:style(shot),servePhase:phase<.05?'准备':phase<.26?'抛球':f<-5?'引拍':f<-.5?'加速':f<.5?'触球':f<8?'随挥':'还原'};
   }
-  root.SpinRecognition={question,pose,motion,rows,limits,poses};
+  root.SpinRecognition={velocity,question,pose,motion,rows,limits,poses};
 })(globalThis);
 
 
