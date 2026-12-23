@@ -146,6 +146,37 @@
     return {receiver,ball,shadow,opponent};
   }
 
+  // Select a single rear or side inspection angle for the entire contact window.
+  // Keep all meshes visible. Penalize lines of sight through the trunk and arms.
+  const viewpoints=new WeakMap();
+  function inspectDirection(shot,view){
+    if(view===5)return vec(V(0,0,1));
+    if(!viewpoints.has(shot))viewpoints.set(shot,{});
+    const saved=viewpoints.get(shot);
+    if(saved[view])return saved[view];
+    const poses=[-1,0,1].map(i=>root.SpinOpponent.motion(shot,i/shot.calibration.fps));
+    const mix=(a,b,k)=>vec(a).lerp(b,k);
+    const samples=poses.map(m=>({
+      points:[m.center,m.grip,m.rw],
+      obstacles:[[m.head,.145],[m.re,.061],[m.le,.061],[m.lw,.06],
+        [mix(m.rs,m.re,.55),.093],[mix(m.re,m.rw,.55),.055],
+        [mix(m.ls,m.le,.55),.085],[mix(m.lw,m.le,.5),.074],
+        ...[.25,.5,.73,.92].map(k=>[mix(m.pelvis,m.neck,k),.201])]
+    }));
+    let best=Infinity;
+    for(const side of [-1,1])for(const angle of [0,.32,.64,.94,1.18])for(const height of [.05,.46,.92,1.36]){
+      const dir=vec(view===7?V(side*Math.sin(angle),height,-Math.cos(angle)):V(side,height,angle*.4)).normalize();
+      let score=angle*angle+height*height*.7;
+      for(const {points,obstacles} of samples)for(const p of points)for(const [c,r] of obstacles){
+        const delta=vec(c).sub(p);
+        const along=clamp(delta.dot(dir),0,.85);
+        const distance=delta.addScaledVector(dir,-along).length();
+        score+=1500*Math.max(0,r+.04-distance)**2;
+      }
+      if(score<best){best=score;saved[view]=dir}
+    }
+    return saved[view];
+  }
   function create(container) {
     const scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,.008,24);
     let gl,models;
@@ -172,7 +203,7 @@
       if(view>=5){
         const m=root.SpinOpponent.motion(shot,time);
         const target=vec(m.center).lerp(m.rw,.46);
-        const dir=orbit||[V(0,0,1),V(1,0,0),V(0,0,-1)][view-5];
+        const dir=orbit||inspectDirection(shot,view);
         camera.position.copy(target).addScaledVector(vec(dir).normalize(),.71*Math.max(1,1/camera.aspect));
         camera.lookAt(target);camera.updateMatrixWorld();return;
       }

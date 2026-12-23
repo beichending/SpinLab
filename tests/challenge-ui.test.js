@@ -4,16 +4,17 @@ import test from 'node:test';
 test('simulated controls allow all 60 serves to be scored with nine spin answers alone',async()=>{
 const ctx=new Proxy({},{get:(o,k)=>()=>ctx});
 const node=()=>({getContext:t=>t==='2d'?ctx:null,style:{},dataset:{},clientWidth:800,clientHeight:600,append(){},setAttribute(){},addEventListener(k,f){this["on"+k]=f},classList:{toggle(){},add(){},remove(){}},getBoundingClientRect:()=>({width:800,height:600})});
+const views=[5,6,7].map(view=>({...node(),dataset:{view:String(view)}}));
 const elements={},select=k=>elements[k]??=node();
 const tabs=['challenge','return','lab'].map(mode=>({...node(),dataset:{mode}}));
-Object.assign(globalThis,{localStorage:{getItem:k=>k.endsWith("settings")?JSON.stringify({difficulty:5}):null},window:globalThis,THREE,document:{createElement:node,querySelector:select,querySelectorAll:k=>k==='.mode-tab'?tabs:[]},devicePixelRatio:1,ResizeObserver:class{observe(){}},cancelAnimationFrame(){},requestAnimationFrame(){},setInterval(){}});
+Object.assign(globalThis,{localStorage:{getItem:k=>k.endsWith("settings")?JSON.stringify({difficulty:5}):null},window:globalThis,THREE,document:{createElement:node,querySelector:select,querySelectorAll:k=>k==='.mode-tab'?tabs:k==='[data-view]'?views:[]},devicePixelRatio:1,ResizeObserver:class{observe(){}},cancelAnimationFrame(){},requestAnimationFrame(){},setInterval(){}});
 for(let name of ['mechanics','references','recognition','rig/humanoid','rig/hand','opponent','training','scene','app'])await import('../'+name+'.js');
 for(let tab of tabs){tab.onclick();select('#contactBtn').onclick();assert.ok(select('#sidePanel').innerHTML.length>0)}
 
 
 globalThis.innerWidth=900;
 tabs[0].onclick();
-select('#compare').onclick();assert.equal(select('#vectors').hidden,true);select('#compare').onclick();select('#spinHand').value='left';
+for(const v of views)v.onclick();select('#compare').onclick();assert.equal(select('#vectors').hidden,true);select('#compare').onclick();select('#spinHand').value='left';
 select('#spinHand').onchange();
 select('#jointDebug').onclick();
 select('#contactBtn').onclick();
