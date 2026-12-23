@@ -4,7 +4,7 @@
 样本 <input type=number id="sample" min=1 max=60 value=29>
 时间 <input type=range min=-1 max=.55 step=.001 value=0 id="time">
 <output id="info"></output>
-<script src="../vendor/three.min.js"></script><script src="../mechanics.js"></script><script src="../references.js"></script><script src="../recognition.js"></script><script src="humanoid.js"></script><script src="../opponent.js"></script>
+<script src="../vendor/three.min.js"></script><script src="../mechanics.js"></script><script src="../references.js"></script><script src="../recognition.js?v=3.1"></script><script src="humanoid.js?v=3.1"></script><script src="../opponent.js?v=3.1"></script>
 <script>
 const scene=new THREE.Scene(),rig=SpinRig.create(scene),cam=new THREE.PerspectiveCamera(40,1,.01,30),renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setSize(720,720);document.body.append(renderer.domElement);
