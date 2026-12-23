@@ -181,7 +181,7 @@
     const ref=r.question.shot.reference;
     const c=r.question.shot.calibration;
     const stamp=c?((c.n<=49?'上集':'下集')+' '+Math.floor(c.frame/c.fps/60)+':'+(c.frame/c.fps%60).toFixed(2).padStart(5,'0')+' · 估计触球帧 '+(c.frame-1)+'–'+(c.frame+1)):ref.at;
-    const note=r.question.shot.handedness==='left'?'左手镜像，原视频中的左右线路相反。'+ref.note:ref.note;
+    const note=r.question.shot.handedness==='left'?'上方名称来自原片。左手镜像后，侧旋和线路左右互换，本球判为「'+r.question.shot.hit.spin+'」。原片提示：'+ref.note:ref.note;
     const review=(r.done||r.firstResult)&&ref?'<div class="serve-review"><small>'+stamp+'</small><strong lang="en">'+ref.english.replaceAll('&','&amp;')+'</strong><b>'+ref.name+'</b><p>'+note+'</p></div>':'';
     return review+'<div class="question-meta"><span>第 '+r.number+' / 10 球</span><strong>'+
       (mode==='return'?'上台 ':'得分 ')+r.score+'</strong></div>';
@@ -353,7 +353,7 @@
     openMode(mode);if(mode==='challenge')play(true);
   }
   function openMode(nextMode){
-    compare=false;mode=nextMode;view=0;playing=false;cancelAnimationFrame(token);
+    compare=false;$('#compare').setAttribute('aria-pressed','false');mode=nextMode;view=0;playing=false;cancelAnimationFrame(token);
     all('.mode-tab').forEach(b=>{
       b.classList.toggle('active',b.dataset.mode===mode);
       b.setAttribute('aria-pressed',b.dataset.mode===mode);

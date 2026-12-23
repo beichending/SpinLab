@@ -250,7 +250,7 @@
     function draw() {
       if(!frame) return;
       const {shot,path,time,view,guides,prepare,servePath,debug,strip,vectors=[true,true,true]}=frame;
-      if(strip&&(lastStrip?.shot!==shot||lastStrip.view!==view)){
+      if(strip&&container.clientWidth&&container.clientHeight&&(lastStrip?.shot!==shot||lastStrip.view!==view||lastStrip.width!==container.clientWidth)){
         const ctx=strip.getContext('2d'),saved=frame,previous=orbit;
         orbit=null;
         for(let i=-1;i<=1;i++){
@@ -260,7 +260,7 @@
           const src=gl?.domElement||overlay,ratio=Math.min(300/src.width,200/src.height);
           ctx.drawImage(src,300*(i+1.5)-ratio*src.width/2,100-ratio*src.height/2,src.width*ratio,src.height*ratio);
         }
-        frame=saved;orbit=previous;lastStrip={shot,view};
+        frame=saved;orbit=previous;lastStrip={shot,view,width:container.clientWidth};
       }
       if(w!==container.clientWidth||h!==container.clientHeight){
         w=container.clientWidth;h=container.clientHeight;

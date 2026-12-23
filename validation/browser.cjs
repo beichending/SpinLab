@@ -13,7 +13,7 @@ const {chromium}=require('playwright');
    for(const view of [0,1,2,5]){
     await p.click('[data-view="'+view+'"]');
     await p.click('#contactBtn');
-    await p.click('#resetAnim');
+    await p.locator('#scrubber').press('Home');
     await p.screenshot({path:'captures/'+[hand,id,view,'ready'].join('-')+'.png'});
     await p.click('#contactBtn');
     let step=0;
